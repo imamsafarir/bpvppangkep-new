@@ -26,7 +26,7 @@ class AppServiceProvider extends ServiceProvider
             $courseParam = $request->route('course');
             $courseKey = is_object($courseParam) ? $courseParam->getKey() : (string) $courseParam;
 
-            return Limit::perSecond(25)
+            return Limit::perSecond(10)
                 ->by('lms-attendance:'.$courseKey)
                 ->response(function (Request $request, array $headers) {
                     $retryAfter = (int) ($headers['Retry-After'] ?? 2);

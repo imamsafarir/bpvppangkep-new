@@ -4,7 +4,7 @@
     "type": "module",
     "scripts": {
         "dev": "vite",
-        "build": "GOMAXPROCS=1 UV_THREADPOOL_SIZE=1 NODE_OPTIONS='--max-old-space-size=1536' vite build",
+        "build": "GOMAXPROCS=1 UV_THREADPOOL_SIZE=1 NODE_OPTIONS='--max-old-space-size=768' vite build",
         "deploy": "git pull origin main && npm run build && cp -r public/. ../public_html/ && php artisan optimize:clear"
     },
     "dependencies": {
