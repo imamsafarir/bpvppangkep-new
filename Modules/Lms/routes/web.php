@@ -9,6 +9,7 @@ use Modules\Lms\Http\Controllers\Admin\ModuleLessonController;
 use Modules\Lms\Http\Controllers\Admin\ParticipantImportController;
 use Modules\Lms\Http\Controllers\Admin\QuizController;
 use Modules\Lms\Http\Controllers\CertificateController;
+use Modules\Lms\Http\Controllers\LmsController;
 use Modules\Lms\Http\Controllers\Student\AuthController;
 use Modules\Lms\Http\Controllers\Student\ClassroomController;
 use Modules\Lms\Http\Controllers\Student\DashboardController;
@@ -19,6 +20,7 @@ use Modules\Lms\Http\Controllers\Student\DashboardController;
 |--------------------------------------------------------------------------
 */
 
+Route::get('/lms/panduan', [LmsController::class, 'guide'])->name('lms.guide');
 Route::get('/lms/verify/{hash}', [CertificateController::class, 'verify'])->name('lms.verify');
 Route::get('/lms/certificates/{enrollment}/download', [CertificateController::class, 'download'])->name('lms.certificate.download');
 Route::get('/lms/declarations/{enrollment}/view', [ClassroomController::class, 'downloadDeclaration'])->name('lms.declaration.view')->defaults('view', 1);

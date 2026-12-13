@@ -4,9 +4,21 @@ namespace Modules\Lms\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class LmsController extends Controller
 {
+    /**
+     * Display the LMS Participant User Guide (Panduan Pengguna).
+     */
+    public function guide(Request $request): Response
+    {
+        return Inertia::render('Lms::Public/UserGuide', [
+            'appUrl' => rtrim(url('/'), '/'),
+            'isLoggedIn' => $request->session()->has('lms_participant_id'),
+        ]);
+    }
     /**
      * Display a listing of the resource.
      */

@@ -94,7 +94,16 @@ const formatDateRange = (start, end) => {
                     </div>
                 </div>
 
-                <div class="flex items-center gap-4">
+                <div class="flex items-center gap-3 sm:gap-4">
+                    <Link
+                        href="/lms/panduan"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 rounded-lg transition-colors"
+                        title="Lihat Panduan Pengguna LMS"
+                    >
+                        <BookOpen class="w-3.5 h-3.5" />
+                        <span class="hidden sm:inline">Panduan Pengguna</span>
+                    </Link>
+
                     <div class="hidden sm:block text-right">
                         <p
                             class="text-xs font-bold text-slate-900 dark:text-white"
