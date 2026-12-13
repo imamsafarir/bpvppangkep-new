@@ -55,8 +55,16 @@ const isMultiDay = computed(() => {
     );
 });
 
+const localAttendedLiveZoom = ref(false);
+const localAttendedSelfStudy = ref(false);
+const localAttendedModuleIds = ref([]);
+const localAttendedDayNumbers = ref([]);
+const attendanceQueueMessage = ref("");
+const attendanceErrorMessage = ref("");
+
 const hasAttendedLiveZoom = computed(() => {
     return (
+        localAttendedLiveZoom.value ||
         Boolean(props.dailySchedule?.has_attended_zoom) ||
         props.enrollment?.attendance_path === "live_zoom" ||
         Boolean(
@@ -69,6 +77,7 @@ const hasAttendedLiveZoom = computed(() => {
 
 const hasAttendedSelfStudy = computed(() => {
     return (
+        localAttendedSelfStudy.value ||
         Boolean(props.dailySchedule?.has_attended_self_study) ||
         props.enrollment?.attendance_path === "self_study" ||
         Boolean(
@@ -111,6 +120,12 @@ const isTodayAttendanceCompleted = computed(() => {
 });
 
 const isModuleAttended = (moduleId, dayNum) => {
+    if (moduleId && localAttendedModuleIds.value.includes(moduleId)) {
+        return true;
+    }
+    if (dayNum && localAttendedDayNumbers.value.includes(dayNum)) {
+        return true;
+    }
     if (props.dailySchedule?.attended_module_ids && moduleId) {
         return props.dailySchedule.attended_module_ids.includes(moduleId);
     }
@@ -627,39 +642,106 @@ const markComplete = async (lesson) => {
     }
 };
 
-// Attendance Submissions
+// Attendance Submissions with Standby Queue & Auto-Retry (No Full Page Reload)
 const isAttending = ref(false);
 const isAttendingSelfStudy = ref(false);
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const submitAttendanceWithQueue = async (path, loadingRef, onSuccessCallback = null) => {
+    loadingRef.value = true;
+    attendanceQueueMessage.value = "";
+    attendanceErrorMessage.value = "";
+
+    const maxAttempts = 8;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+            const response = await axios.post(
+                `/lms/courses/${props.course.id}/attend`,
+                { path },
+                {
+                    headers: { Accept: "application/json" },
+                    timeout: 15000,
+                },
+            );
+
+            const data = response.data || {};
+            if (data.success) {
+                if (data.attendance_path === "self_study" || path === "self_study_checkin") {
+                    localAttendedSelfStudy.value = true;
+                } else {
+                    localAttendedLiveZoom.value = true;
+                }
+                if (data.target_module_id && !localAttendedModuleIds.value.includes(data.target_module_id)) {
+                    localAttendedModuleIds.value.push(data.target_module_id);
+                }
+                if (data.target_day_number && !localAttendedDayNumbers.value.includes(data.target_day_number)) {
+                    localAttendedDayNumbers.value.push(data.target_day_number);
+                }
+
+                attendanceQueueMessage.value = "";
+                attendanceErrorMessage.value = "";
+                if (onSuccessCallback) {
+                    onSuccessCallback(data);
+                }
+                loadingRef.value = false;
+                return;
+            }
+        } catch (error) {
+            const status = error?.response?.status;
+            const isRetryable =
+                !status ||
+                status === 429 ||
+                status === 500 ||
+                status === 502 ||
+                status === 503 ||
+                status === 504 ||
+                status === 508;
+
+            if (isRetryable && attempt < maxAttempts) {
+                const retryAfterSec = Number(
+                    error?.response?.data?.retry_after ||
+                        error?.response?.headers?.["retry-after"] ||
+                        Math.min(2 + attempt, 5),
+                );
+                // Add random jitter (0.5s - 2.5s) to prevent thundering herd
+                const jitterMs = 500 + Math.floor(Math.random() * 2000);
+                const waitMs = Math.max(1000, retryAfterSec * 1000) + jitterMs;
+
+                attendanceQueueMessage.value = `Antrian presensi sedang ramai (percobaan ${attempt}/${maxAttempts}). Mohon tetap standby di halaman ini, sistem sedang memproses otomatis...`;
+                await sleep(waitMs);
+                continue;
+            }
+
+            if (status === 401) {
+                window.location.href = "/lms/login";
+                return;
+            }
+
+            attendanceQueueMessage.value = "";
+            attendanceErrorMessage.value =
+                error?.response?.data?.message ||
+                "Server sedang sangat sibuk. Silakan klik tombol absen kembali beberapa detik lagi.";
+            loadingRef.value = false;
+            return;
+        }
+    }
+
+    attendanceQueueMessage.value = "";
+    attendanceErrorMessage.value =
+        "Antrian masih penuh. Silakan klik tombol absen kembali.";
+    loadingRef.value = false;
+};
+
 const submitZoomAttendance = () => {
-    isAttending.value = true;
-    router.post(
-        `/lms/courses/${props.course.id}/attend`,
-        { path: "live_zoom" },
-        {
-            preserveScroll: true,
-            onFinish: () => {
-                isAttending.value = false;
-            },
-        },
-    );
+    submitAttendanceWithQueue("live_zoom", isAttending);
 };
 
 const submitSelfStudyCheckin = () => {
-    isAttendingSelfStudy.value = true;
-    router.post(
-        `/lms/courses/${props.course.id}/attend`,
-        { path: "self_study_checkin" },
-        {
-            preserveScroll: true,
-            onSuccess: () => {
-                selectedPath.value = "mandiri";
-            },
-            onFinish: () => {
-                isAttendingSelfStudy.value = false;
-            },
-        },
-    );
+    submitAttendanceWithQueue("self_study_checkin", isAttendingSelfStudy, () => {
+        selectedPath.value = "mandiri";
+    });
 };
 
 const submitCompleteCourse = () => {
@@ -1659,10 +1741,24 @@ const getYoutubeEmbedUrl = (url) => {
                                     <CheckCircle2 v-else class="w-5 h-5" />
                                     <span>{{
                                         isAttending
-                                            ? "Mencatat Kehadiran..."
+                                            ? attendanceQueueMessage
+                                                ? "Dalam Antrian Presensi..."
+                                                : "Mencatat Kehadiran..."
                                             : "KLIK ABSEN ONLINE SEKARANG"
                                     }}</span>
                                 </button>
+                                <p
+                                    v-if="attendanceQueueMessage"
+                                    class="text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/60 rounded-xl px-4 py-2.5 max-w-md mx-auto animate-pulse"
+                                >
+                                    {{ attendanceQueueMessage }}
+                                </p>
+                                <p
+                                    v-if="attendanceErrorMessage"
+                                    class="text-xs font-semibold text-rose-700 dark:text-rose-300 bg-rose-100/80 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 rounded-xl px-4 py-2.5 max-w-md mx-auto"
+                                >
+                                    {{ attendanceErrorMessage }}
+                                </p>
                             </div>
 
                             <!-- Case C: Attendance Window IS CLOSED / Late Option B -->

@@ -70,7 +70,11 @@ class HandleInertiaRequests extends Middleware
                 'error' => fn() => $request->session()->get('error'),
             ],
             'csrf_token' => csrf_token(),
-            'settings' => fn() => \Modules\Website\Models\WebsiteSetting::first(),
+            'settings' => fn () => \Illuminate\Support\Facades\Cache::remember(
+                'website_settings_first',
+                300,
+                fn () => \Modules\Website\Models\WebsiteSetting::first()
+            ),
         ];
     }
 }

@@ -44,7 +44,9 @@ Route::prefix('lms')->name('lms.student.')->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/learn/{course:slug}', [ClassroomController::class, 'show'])->name('classroom');
     Route::post('/lessons/{lesson}/complete', [ClassroomController::class, 'markLessonComplete'])->name('lesson.complete');
-    Route::post('/courses/{course}/attend', [ClassroomController::class, 'submitAttendance'])->name('attend');
+    Route::post('/courses/{course}/attend', [ClassroomController::class, 'submitAttendance'])
+        ->middleware('throttle:lms-attendance')
+        ->name('attend');
     Route::post('/courses/{course}/declaration', [ClassroomController::class, 'submitDeclarationLetter'])->name('declaration.submit');
     Route::get('/enrollments/{enrollment}/declaration/download', [ClassroomController::class, 'downloadDeclaration'])->name('declaration.download');
     Route::post('/quizzes/{quiz}/submit', [ClassroomController::class, 'submitQuiz'])->name('quiz.submit');

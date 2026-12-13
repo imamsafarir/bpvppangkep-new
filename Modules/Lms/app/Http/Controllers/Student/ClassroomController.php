@@ -276,8 +276,14 @@ class ClassroomController extends Controller
      */
     public function submitAttendance(Request $request, Course $course): RedirectResponse|JsonResponse
     {
+        $wantsPureJson = $request->wantsJson() && ! $request->header('X-Inertia');
+
         $participantId = session('lms_participant_id');
-        if (!$participantId) {
+        if (! $participantId) {
+            if ($wantsPureJson) {
+                return response()->json(['success' => false, 'message' => 'Sesi login Anda telah berakhir. Silakan login kembali.'], 401);
+            }
+
             return redirect()->route('lms.student.login');
         }
 
@@ -285,11 +291,19 @@ class ClassroomController extends Controller
             ->where('participant_id', $participantId)
             ->first();
 
-        if (!$enrollment) {
+        if (! $enrollment) {
+            if ($wantsPureJson) {
+                return response()->json(['success' => false, 'message' => 'Pendaftaran kelas tidak ditemukan.'], 404);
+            }
+
             return back()->with('error', 'Pendaftaran kelas tidak ditemukan.');
         }
 
         if ($enrollment->status === 'completed') {
+            if ($wantsPureJson) {
+                return response()->json(['success' => true, 'message' => 'Anda sudah menyelesaikan pembelajaran untuk kelas ini.', 'has_attended' => true]);
+            }
+
             return back()->with('info', 'Anda sudah menyelesaikan pembelajaran untuk kelas ini.');
         }
 
@@ -356,13 +370,21 @@ class ClassroomController extends Controller
         }
 
         if ($path === 'live_zoom') {
+            $allModules = $course->modules()->orderBy('day_number')->orderBy('order_index')->get();
+            $course->setRelation('modules', $allModules);
+
             $isCourseOpen = $course->is_attendance_open_now;
-            $openModule = $course->modules()->get()->first(function ($m) {
+            $openModule = $allModules->first(function ($m) {
                 return $m->is_attendance_open_now;
             });
 
             if (! $isCourseOpen && ! $openModule) {
-                return back()->with('error', 'Sesi absensi online saat ini belum dibuka oleh Instruktur/Admin atau batas waktu telah berakhir.');
+                $closedMsg = 'Sesi absensi online saat ini belum dibuka oleh Instruktur/Admin atau batas waktu telah berakhir.';
+                if ($wantsPureJson) {
+                    return response()->json(['success' => false, 'message' => $closedMsg], 422);
+                }
+
+                return back()->with('error', $closedMsg);
             }
 
             $today = now('Asia/Makassar')->toDateString();
@@ -372,7 +394,6 @@ class ClassroomController extends Controller
                 $todayDayNumber = max(1, (int) $diffDays);
             }
 
-            $allModules = $course->modules()->orderBy('day_number')->orderBy('order_index')->get();
             $todayModule = $allModules->first(function ($m, $idx) use ($today, $todayDayNumber) {
                 $mDay = $m->day_number ?: ($idx + 1);
 
@@ -406,11 +427,14 @@ class ClassroomController extends Controller
                 ? 'Presensi sesi Live Online Meeting berhasil dicatat! Jalur 2 (Materi & Evaluasi) telah dibuka. Silakan selesaikan seluruh materi dan kuis di Jalur 2 untuk menerbitkan sertifikat kelulusan.'
                 : "Presensi Hari Ke-{$targetDayNumber} berhasil dicatat! Silakan lanjutkan pembelajaran Anda.";
 
-            if ($request->wantsJson() && ! $request->header('X-Inertia')) {
+            if ($wantsPureJson) {
                 return response()->json([
                     'success' => true,
                     'message' => $msg,
                     'has_attended' => true,
+                    'attendance_path' => 'live_zoom',
+                    'target_module_id' => $targetModule?->id,
+                    'target_day_number' => $targetDayNumber,
                 ]);
             }
 
@@ -446,7 +470,12 @@ class ClassroomController extends Controller
             }
 
             if ($isScheduled && ! $hasEnded) {
-                return back()->with('warning', 'Presensi susulan mandiri baru dapat dilakukan setelah waktu sesi tatap muka online yang dijadwalkan telah selesai.');
+                $warnMsg = 'Presensi susulan mandiri baru dapat dilakukan setelah waktu sesi tatap muka online yang dijadwalkan telah selesai.';
+                if ($wantsPureJson) {
+                    return response()->json(['success' => false, 'message' => $warnMsg], 422);
+                }
+
+                return back()->with('warning', $warnMsg);
             }
 
             if ($targetModule) {
@@ -485,12 +514,14 @@ class ClassroomController extends Controller
                 ? 'Presensi Belajar Mandiri (Susulan) berhasil dicatat! Jalur 2 (Materi & Evaluasi) telah dibuka. Silakan pelajari unit materi dan selesaikan kuis.'
                 : "Presensi Belajar Mandiri Hari Ke-{$targetDayNumber} berhasil dicatat! Silakan lanjutkan pembelajaran Anda di Jalur 2.";
 
-            if ($request->wantsJson() && ! $request->header('X-Inertia')) {
+            if ($wantsPureJson) {
                 return response()->json([
                     'success' => true,
                     'message' => $msg,
                     'has_attended' => true,
                     'attendance_path' => 'self_study',
+                    'target_module_id' => $targetModule?->id,
+                    'target_day_number' => $targetDayNumber,
                 ]);
             }
 
