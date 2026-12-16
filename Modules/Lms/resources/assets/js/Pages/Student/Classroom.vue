@@ -2549,7 +2549,7 @@ const getYoutubeEmbedUrl = (url) => {
                         </div>
 
                         <!-- Right: Active Lesson Content Viewer (8 cols) -->
-                        <div class="lg:col-span-8">
+                        <div class="lg:col-span-8 min-w-0">
                             <!-- CASE A: ACTIVE QUIZ TAKER -->
                             <div
                                 v-if="activeItemType === 'quiz' && activeQuiz"
@@ -2978,7 +2978,7 @@ const getYoutubeEmbedUrl = (url) => {
                             <!-- CASE B: ACTIVE LESSON VIEW -->
                             <div
                                 v-else-if="activeLesson"
-                                class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 md:p-8 shadow-sm space-y-6"
+                                class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 md:p-8 shadow-sm space-y-6"
                             >
                                 <!-- Lesson Title & Metadata -->
                                 <div

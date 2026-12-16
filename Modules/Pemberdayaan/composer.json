@@ -1,0 +1,30 @@
+{
+    "name": "nwidart/pemberdayaan",
+    "description": "",
+    "authors": [
+        {
+            "name": "Nicolas Widart",
+            "email": "n.widart@gmail.com"
+        }
+    ],
+    "extra": {
+        "laravel": {
+            "providers": [],
+            "aliases": {
+
+            }
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "Modules\\Pemberdayaan\\": "app/",
+            "Modules\\Pemberdayaan\\Database\\Factories\\": "database/factories/",
+            "Modules\\Pemberdayaan\\Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Modules\\Pemberdayaan\\Tests\\": "tests/"
+        }
+    }
+}

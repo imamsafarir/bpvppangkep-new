@@ -36,7 +36,8 @@
             "Modules\\Shortlink\\": "Modules/Shortlink/app/",
             "Modules\\Sosmedhub\\": "Modules/Sosmedhub/app/",
             "Modules\\Website\\": "Modules/Website/app/",
-            "Modules\\Lms\\": "Modules/Lms/app/"
+            "Modules\\Lms\\": "Modules/Lms/app/",
+            "Modules\\Pemberdayaan\\": "Modules/Pemberdayaan/app/"
         }
     },
     "autoload-dev": {

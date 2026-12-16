@@ -1,0 +1,11 @@
+{
+    "name": "Pemberdayaan",
+    "alias": "pemberdayaan",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\Pemberdayaan\\Providers\\PemberdayaanServiceProvider"
+    ],
+    "files": []
+}

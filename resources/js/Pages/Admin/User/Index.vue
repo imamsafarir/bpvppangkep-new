@@ -205,6 +205,24 @@ const defaultRolesList = [
         badge_color: "success",
     },
     {
+        id: "admin_pemberdayaan",
+        label: "Tim Pemberdayaan",
+        desc: "Pengelola Bidang Pemberdayaan (Seleksi, Pleno, dan Kelas)",
+        badge_color: "info",
+    },
+    {
+        id: "tim_seleksi_pemberdayaan",
+        label: "Tim Seleksi Pemberdayaan",
+        desc: "Petugas meja seleksi Bidang Pemberdayaan (setup meja, panggil peserta, input nilai)",
+        badge_color: "primary",
+    },
+    {
+        id: "viewer_pemberdayaan",
+        label: "View Data Pemberdayaan",
+        desc: "Akses lihat data Bidang Pemberdayaan (read-only)",
+        badge_color: "secondary",
+    },
+    {
         id: "medsos_instruktur",
         label: "Medsos Instruktur",
         desc: "Pengusul materi pelatihan kejuruan dan narasumber",
@@ -264,6 +282,9 @@ const getRoleBadgeVariant = (role) => {
     if (role === "super_admin") return "default";
     if (role === "admin_website" || role === "admin") return "info";
     if (role === "admin_shortlink" || role === "shortlink") return "success";
+    if (role === "admin_pemberdayaan") return "info";
+    if (role === "tim_seleksi_pemberdayaan") return "primary";
+    if (role === "viewer_pemberdayaan") return "secondary";
     if (role === "medsos_planner") return "primary";
     if (role === "medsos_editor") return "warning";
     if (role === "medsos_instruktur") return "secondary";

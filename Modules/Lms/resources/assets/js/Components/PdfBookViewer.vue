@@ -67,8 +67,13 @@ const turningLeafImage = ref(null);
 const leafRotation = ref(0);
 const foldShadowOpacity = ref(0);
 const castShadowWidth = ref(0);
-const canvasDisplayWidth = ref(800);
-const canvasDisplayHeight = ref(450);
+const canvasDisplayWidth = ref(0);
+const canvasDisplayHeight = ref(0);
+let lastContainerWidth = 0;
+let resizeTimer = null;
+let resizeObserver = null;
+let touchStartX = 0;
+let touchStartY = 0;
 
 // Dynamic 3D Physical Book Stack Effect
 const bookStackStyle = computed(() => {
@@ -195,12 +200,14 @@ const loadPdfJs = async () => {
         return window.pdfjsLib;
     }
 
+    let usedCdn = false;
     try {
         // Only inject main library script tag.
         // Worker script MUST be loaded by PDF.js via Web Worker (not on window)
         await loadScript("pdfjs-lib-script", "/vendor/pdfjs/pdf.min.js");
     } catch (localErr) {
         console.warn("Gagal memuat PDF.js lokal, beralih ke CDN...", localErr);
+        usedCdn = true;
         await loadScript(
             "pdfjs-cdn-lib",
             "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
@@ -219,8 +226,9 @@ const loadPdfJs = async () => {
         await new Promise((r) => setTimeout(r, 40));
     }
 
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-        "/vendor/pdfjs/pdf.worker.min.js";
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = usedCdn
+        ? "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"
+        : "/vendor/pdfjs/pdf.worker.min.js";
     return window.pdfjsLib;
 };
 
@@ -318,11 +326,16 @@ const renderCurrentPage = async () => {
 
         // Calculate available display width
         const container = viewerContainerRef.value;
-        const rawWidth = container?.clientWidth || 800;
-        const containerWidth = Math.max(
-            300,
-            rawWidth - (isFullscreen.value ? 48 : 32),
-        );
+        const rawWidth = container?.clientWidth || window.innerWidth - 32;
+        if (rawWidth <= 0) return;
+        lastContainerWidth = rawWidth;
+
+        const horizontalPadding = isFullscreen.value
+            ? 32
+            : rawWidth < 640
+              ? 16
+              : 32;
+        const containerWidth = Math.max(200, rawWidth - horizontalPadding);
 
         // Base unscaled viewport
         const unscaledViewport = page.getViewport({ scale: 1.0 });
@@ -338,7 +351,17 @@ const renderCurrentPage = async () => {
         }
 
         const effectiveScale = Math.max(0.2, fitScale * zoomLevel.value);
-        const outputScale = window.devicePixelRatio || 1;
+        // Cap DPR at 2 to prevent mobile Safari/Chrome canvas memory limit (blank canvas)
+        let outputScale = Math.min(window.devicePixelRatio || 1, 2);
+
+        // Ensure canvas dimensions stay within mobile browser limits (4096px)
+        const maxDim = 4096;
+        const tentativeW = unscaledViewport.width * effectiveScale * outputScale;
+        const tentativeH = unscaledViewport.height * effectiveScale * outputScale;
+        if (tentativeW > maxDim || tentativeH > maxDim) {
+            const ratio = Math.min(maxDim / tentativeW, maxDim / tentativeH);
+            outputScale = Math.max(1, outputScale * ratio);
+        }
 
         // Scale viewport directly by high-DPI factor for razor sharp graphics without matrix bugs
         const viewport = page.getViewport({
@@ -571,6 +594,41 @@ const handleKeyDown = (e) => {
     }
 };
 
+// Debounced width-aware resize handler (prevents mobile address-bar scroll from blanking canvas)
+const handleContainerResize = () => {
+    const newWidth = viewerContainerRef.value?.clientWidth || 0;
+    if (newWidth <= 0) return;
+    if (Math.abs(newWidth - lastContainerWidth) <= 4 && !isFullscreen.value) {
+        return;
+    }
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+        if (viewMode.value === "slide" && pdfDocInstance) {
+            renderCurrentPage();
+        }
+    }, 150);
+};
+
+// Touch swipe navigation for mobile
+const onTouchStart = (e) => {
+    if (e.touches.length !== 1) return;
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+};
+
+const onTouchEnd = (e) => {
+    if (e.changedTouches.length !== 1 || zoomLevel.value > 1.05) return;
+    const dx = e.changedTouches[0].clientX - touchStartX;
+    const dy = e.changedTouches[0].clientY - touchStartY;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        if (dx < 0) {
+            nextPage();
+        } else {
+            prevPage();
+        }
+    }
+};
+
 // Watchers
 watch(
     () => props.pdfUrl,
@@ -578,6 +636,14 @@ watch(
         initDocument();
     },
 );
+
+watch(viewMode, (mode) => {
+    if (mode === "slide" && pdfDocInstance) {
+        nextTick(() => {
+            renderCurrentPage();
+        });
+    }
+});
 
 watch(
     () => props.alreadyCompleted,
@@ -595,10 +661,22 @@ onMounted(() => {
     initDocument();
     document.addEventListener("fullscreenchange", onFullscreenChange);
     window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("resize", renderCurrentPage);
+    window.addEventListener("resize", handleContainerResize);
+
+    if (typeof ResizeObserver !== "undefined" && viewerContainerRef.value) {
+        resizeObserver = new ResizeObserver(() => {
+            handleContainerResize();
+        });
+        resizeObserver.observe(viewerContainerRef.value);
+    }
 });
 
 onUnmounted(() => {
+    if (resizeTimer) clearTimeout(resizeTimer);
+    if (resizeObserver) {
+        resizeObserver.disconnect();
+        resizeObserver = null;
+    }
     if (currentRenderTask) {
         try {
             currentRenderTask.cancel();
@@ -612,7 +690,7 @@ onUnmounted(() => {
     }
     document.removeEventListener("fullscreenchange", onFullscreenChange);
     window.removeEventListener("keydown", handleKeyDown);
-    window.removeEventListener("resize", renderCurrentPage);
+    window.removeEventListener("resize", handleContainerResize);
 });
 </script>
 
@@ -621,9 +699,9 @@ onUnmounted(() => {
         ref="viewerContainerRef"
         class="pdf-book-viewer select-none transition-all flex flex-col rounded-2xl overflow-hidden border border-slate-200 bg-white shadow-xl relative"
         :class="{
-            'fixed inset-0 z-50 rounded-none border-none w-screen h-screen':
+            'fixed inset-0 z-50 rounded-none border-none w-screen h-[100dvh]':
                 isFullscreen,
-            'w-full min-h-[580px]': !isFullscreen,
+            'w-full min-h-[380px] sm:min-h-[580px]': !isFullscreen,
         }"
     >
         <!-- Top Reading Progress Indicator Bar -->
@@ -733,7 +811,7 @@ onUnmounted(() => {
                 <!-- Zoom Controls (Slide Mode only) -->
                 <div
                     v-if="viewMode === 'slide'"
-                    class="hidden sm:flex items-center bg-slate-100 rounded-lg p-0.5 border border-slate-200"
+                    class="flex items-center bg-slate-100 rounded-lg p-0.5 border border-slate-200"
                 >
                     <button
                         type="button"
@@ -786,7 +864,7 @@ onUnmounted(() => {
 
         <!-- Viewer Center Body -->
         <main
-            class="flex-1 bg-slate-100/80 flex flex-col items-center justify-center p-3 md:p-6 overflow-auto relative min-h-[460px]"
+            class="flex-1 bg-slate-100/80 flex flex-col items-center justify-center p-2 sm:p-3 md:p-6 overflow-auto relative min-h-[300px] sm:min-h-[460px]"
         >
             <!-- Loading Spinner Overlay -->
             <div
@@ -841,16 +919,20 @@ onUnmounted(() => {
             <div
                 v-show="viewMode === 'slide' && !errorMessage"
                 class="book-stage relative flex items-center justify-center my-auto w-full select-none"
+                @touchstart.passive="onTouchStart"
+                @touchend.passive="onTouchEnd"
             >
                 <!-- Physical Book Wrapper with Dynamic Paper Stack Thickness -->
                 <div
-                    class="book-page-wrapper relative rounded-xl bg-white overflow-hidden ring-1 ring-black/20 mx-auto transition-all duration-300"
+                    class="book-page-wrapper relative rounded-xl bg-white overflow-hidden ring-1 ring-black/20 mx-auto transition-all duration-300 max-w-full"
                     :style="[
                         bookStackStyle,
-                        {
-                            width: canvasDisplayWidth + 'px',
-                            height: canvasDisplayHeight + 'px',
-                        },
+                        canvasDisplayWidth > 0
+                            ? {
+                                  width: canvasDisplayWidth + 'px',
+                                  height: canvasDisplayHeight + 'px',
+                              }
+                            : { width: '100%' },
                     ]"
                 >
                     <!-- Spine Binding Crease (Sisi Kiri Jilidan Buku) -->
@@ -990,11 +1072,38 @@ onUnmounted(() => {
             <!-- MODE B: EMBED / IFRAME BROWSER VIEWER -->
             <div
                 v-if="viewMode === 'embed'"
-                class="w-full h-full flex flex-col items-center justify-center flex-1"
+                class="w-full h-full flex flex-col items-center justify-center flex-1 gap-3"
             >
+                <!-- Mobile notice: mobile browsers cannot render PDFs inside iframe -->
+                <div
+                    class="sm:hidden w-full p-5 bg-white border border-slate-200 rounded-xl text-center space-y-3 shadow-sm"
+                >
+                    <FileText class="w-10 h-10 mx-auto text-indigo-500" />
+                    <p class="text-xs text-slate-600 leading-relaxed">
+                        Browser HP tidak mendukung tampilan PDF utuh di dalam halaman. Gunakan <strong>Mode Slide</strong> atau buka dokumen di tab baru.
+                    </p>
+                    <div class="flex flex-col gap-2">
+                        <button
+                            type="button"
+                            @click="viewMode = 'slide'"
+                            class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition"
+                        >
+                            <BookOpen class="w-4 h-4" />
+                            <span>Kembali ke Mode Slide</span>
+                        </button>
+                        <a
+                            :href="pdfUrl"
+                            target="_blank"
+                            class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition"
+                        >
+                            <ExternalLink class="w-4 h-4" />
+                            <span>Buka PDF di Tab Baru</span>
+                        </a>
+                    </div>
+                </div>
                 <iframe
                     :src="pdfUrl + '#toolbar=1&navpanes=0'"
-                    class="w-full h-[580px] rounded-xl border border-slate-200 bg-white shadow-xl"
+                    class="hidden sm:block w-full h-[580px] rounded-xl border border-slate-200 bg-white shadow-xl"
                 ></iframe>
                 <div
                     class="w-full mt-3 p-3 bg-white border border-slate-200 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-2 text-xs"

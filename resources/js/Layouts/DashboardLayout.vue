@@ -258,6 +258,7 @@ const activeSubmenu = ref({
     "Modul Shortlink": false,
     "Modul Sosmed Hub": false,
     "Modul LMS": false,
+    "Bidang Pemberdayaan": false,
 });
 
 const isModulWebsiteRoute = computed(() => {
@@ -298,6 +299,12 @@ const isModulLmsRoute = computed(() => {
     return cleanPath.startsWith("/admin/lms");
 });
 
+const isModulPemberdayaanRoute = computed(() => {
+    const url = page.url || "";
+    const cleanPath = url.split("?")[0];
+    return cleanPath.startsWith("/admin/pemberdayaan");
+});
+
 const isSubmenuOpen = (menuName) => {
     return Boolean(activeSubmenu.value[menuName]);
 };
@@ -307,6 +314,7 @@ const isSubmenuActive = (menuName) => {
     if (menuName === "Modul Shortlink") return isModulShortlinkRoute.value;
     if (menuName === "Modul Sosmed Hub") return isModulSosmedRoute.value;
     if (menuName === "Modul LMS") return isModulLmsRoute.value;
+    if (menuName === "Bidang Pemberdayaan") return isModulPemberdayaanRoute.value;
     return false;
 };
 
@@ -315,6 +323,7 @@ const getActiveModuleFromRoute = () => {
     if (isModulShortlinkRoute.value) return "Modul Shortlink";
     if (isModulSosmedRoute.value) return "Modul Sosmed Hub";
     if (isModulLmsRoute.value) return "Modul LMS";
+    if (isModulPemberdayaanRoute.value) return "Bidang Pemberdayaan";
     return null;
 };
 
@@ -324,6 +333,7 @@ const syncSubmenusWithRoute = () => {
     activeSubmenu.value["Modul Shortlink"] = activeMod === "Modul Shortlink";
     activeSubmenu.value["Modul Sosmed Hub"] = activeMod === "Modul Sosmed Hub";
     activeSubmenu.value["Modul LMS"] = activeMod === "Modul LMS";
+    activeSubmenu.value["Bidang Pemberdayaan"] = activeMod === "Bidang Pemberdayaan";
 };
 
 const toggleSubmenu = (menuName) => {
@@ -333,6 +343,7 @@ const toggleSubmenu = (menuName) => {
     activeSubmenu.value["Modul Shortlink"] = false;
     activeSubmenu.value["Modul Sosmed Hub"] = false;
     activeSubmenu.value["Modul LMS"] = false;
+    activeSubmenu.value["Bidang Pemberdayaan"] = false;
     activeSubmenu.value[menuName] = nextState;
 };
 
@@ -569,6 +580,52 @@ const navigation = [
                         isShortcut: true,
                         external: true,
                         shortcutLabel: "Tutorial",
+                    },
+                ],
+            },
+            {
+                name: "Bidang Pemberdayaan",
+                icon: ClipboardList,
+                roles: [
+                    "super_admin",
+                    "admin_pemberdayaan",
+                    "tim_seleksi_pemberdayaan",
+                    "viewer_pemberdayaan",
+                ],
+                children: [
+                    {
+                        name: "Seleksi",
+                        href: "/admin/pemberdayaan/seleksi",
+                        roles: ["super_admin", "admin_pemberdayaan", "viewer_pemberdayaan"],
+                    },
+                    {
+                        name: "Dashboard Tim Seleksi",
+                        href: "/admin/pemberdayaan/tim-seleksi",
+                        roles: ["super_admin", "admin_pemberdayaan", "tim_seleksi_pemberdayaan"],
+                    },
+                    {
+                        name: "Pleno",
+                        href: "/admin/pemberdayaan/pleno",
+                        roles: ["super_admin", "admin_pemberdayaan", "viewer_pemberdayaan"],
+                    },
+                    {
+                        name: "Kelas",
+                        href: "/admin/pemberdayaan/kelas",
+                        roles: ["super_admin", "admin_pemberdayaan", "viewer_pemberdayaan"],
+                    },
+                    {
+                        name: "Live TV Antrian",
+                        href: "/pemberdayaan/live-tv",
+                        icon: Sparkles,
+                        isShortcut: true,
+                        external: true,
+                        shortcutLabel: "TV",
+                        roles: [
+                            "super_admin",
+                            "admin_pemberdayaan",
+                            "tim_seleksi_pemberdayaan",
+                            "viewer_pemberdayaan",
+                        ],
                     },
                 ],
             },

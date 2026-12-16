@@ -48,6 +48,24 @@ class UserController extends Controller
             'badge_color' => 'warning',
         ],
         [
+            'id'          => 'admin_pemberdayaan',
+            'label'       => 'Tim Pemberdayaan',
+            'desc'        => 'Pengelola Bidang Pemberdayaan (Seleksi, Pleno, dan Kelas)',
+            'badge_color' => 'info',
+        ],
+        [
+            'id'          => 'tim_seleksi_pemberdayaan',
+            'label'       => 'Tim Seleksi Pemberdayaan',
+            'desc'        => 'Petugas meja seleksi Bidang Pemberdayaan (setup meja, panggil peserta, input nilai)',
+            'badge_color' => 'primary',
+        ],
+        [
+            'id'          => 'viewer_pemberdayaan',
+            'label'       => 'View Data Pemberdayaan',
+            'desc'        => 'Akses lihat data Bidang Pemberdayaan (read-only)',
+            'badge_color' => 'secondary',
+        ],
+        [
             'id'          => 'medsos_instruktur',
             'label'       => 'Medsos Instruktur',
             'desc'        => 'Pengusul materi pelatihan kejuruan dan narasumber konten',
