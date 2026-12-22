@@ -138,6 +138,7 @@ class Enrollment extends Model
             $this->attendance_at = now();
         }
         $this->status = 'completed';
+        $this->progress_percentage = 100.0;
         $this->completed_at = now();
 
         if (empty($this->certificate_hash)) {

@@ -126,13 +126,19 @@ class CourseController extends Controller
 
         $selfStudyCount = (clone $activeEnrollmentsQuery)
             ->where(function ($q) {
-                $q->where('attendance_path', 'self_study')
+                $q->where('status', 'completed')
+                    ->orWhereNotNull('certificate_number')
                     ->orWhere('progress_percentage', '>', 0)
+                    ->orWhere('attendance_path', 'self_study')
+                    ->orWhereHas('lessonProgress', fn ($lp) => $lp->where('is_completed', true))
+                    ->orWhereHas('quizAttempts')
                     ->orWhereHas('moduleAttendances', fn ($ma) => $ma->where('attendance_path', 'self_study'));
             })
             ->count();
 
         $unattendedCount = (clone $activeEnrollmentsQuery)
+            ->where('status', '!=', 'completed')
+            ->whereNull('certificate_number')
             ->where(function ($q) {
                 $q->whereNull('attendance_path')->orWhere('attendance_path', 'none');
             })
@@ -543,6 +549,14 @@ class CourseController extends Controller
             LessonProgress::whereDoesntHave('enrollment')->orWhereDoesntHave('lesson')->delete();
             QuizAttempt::whereDoesntHave('enrollment')->orWhereDoesntHave('quiz')->delete();
             ModuleAttendance::whereDoesntHave('enrollment')->orWhereDoesntHave('course')->delete();
+
+            // 3b. Normalize completed/certified enrollments whose progress_percentage was left < 100
+            Enrollment::whereHas('course')
+                ->where(function ($q) {
+                    $q->where('status', 'completed')->orWhereNotNull('certificate_number');
+                })
+                ->where('progress_percentage', '<', 100)
+                ->update(['progress_percentage' => 100.0]);
 
             // 4. Permanently delete participants that no longer have any active/existing course enrollments
             $orphanParticipants = Participant::with('user')
