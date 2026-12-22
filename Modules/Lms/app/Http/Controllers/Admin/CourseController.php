@@ -13,7 +13,10 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Modules\Lms\Models\Course;
 use Modules\Lms\Models\Enrollment;
+use Modules\Lms\Models\Lesson;
+use Modules\Lms\Models\Module;
 use Modules\Lms\Models\Participant;
+use Modules\Lms\Models\Quiz;
 
 class CourseController extends Controller
 {
@@ -64,38 +67,151 @@ class CourseController extends Controller
         });
 
         // Calculate overarching statistics (scoped to active/non-deleted courses)
+        $today = Carbon::now('Asia/Makassar')->toDateString();
+
+        $totalCourses = Course::count();
+        $activeCourses = Course::where('status', 'published')->count();
+        $draftCourses = Course::where('status', 'draft')->count();
+        $archivedCourses = Course::where('status', 'archived')->count();
+        $completedCourses = Course::where(function ($q) use ($today) {
+            $q->where('status', 'archived')
+                ->orWhere(function ($sub) use ($today) {
+                    $sub->where('status', 'published')
+                        ->whereNotNull('end_date')
+                        ->whereDate('end_date', '<', $today);
+                });
+        })->count();
+        $ongoingCourses = Course::where('status', 'published')
+            ->where(function ($q) use ($today) {
+                $q->whereNull('end_date')
+                    ->orWhereDate('end_date', '>=', $today);
+            })
+            ->count();
+
+        // Count live attendance open (including module-level attendance windows)
+        $liveZoomOpen = Course::with('modules')->get()->filter(fn ($c) => $c->is_attendance_open_now)->count();
+
+        // Curriculum totals across existing courses
+        $totalModules = Module::whereHas('course')->count();
+        $totalLessons = Lesson::whereHas('course')->count();
+        $totalQuizzes = Quiz::whereHas('course')->where('is_active', true)->count();
+
+        // Participant & Enrollment breakdowns
         $activeEnrollmentsQuery = Enrollment::whereHas('course');
         $totalActiveEnrollments = (clone $activeEnrollmentsQuery)->count();
+
         $totalParticipants = Participant::whereHas('enrollments', fn ($q) => $q->whereHas('course'))->count();
+        $singleCourseParticipants = Participant::whereHas('enrollments', fn ($q) => $q->whereHas('course'), '=', 1)->count();
+        $multiCourseParticipants = Participant::whereHas('enrollments', fn ($q) => $q->whereHas('course'), '>', 1)->count();
+        $certifiedParticipants = Participant::whereHas('enrollments', function ($q) {
+            $q->whereHas('course')->where(function ($sub) {
+                $sub->where('status', 'completed')->orWhereNotNull('certificate_number');
+            });
+        })->count();
+
+        $genderMale = Participant::whereHas('enrollments', fn ($q) => $q->whereHas('course'))->where('gender', 'L')->count();
+        $genderFemale = Participant::whereHas('enrollments', fn ($q) => $q->whereHas('course'))->where('gender', 'P')->count();
+
+        $completedEnrollments = (clone $activeEnrollmentsQuery)->where('status', 'completed')->count();
+        $inProgressEnrollments = (clone $activeEnrollmentsQuery)->where('status', 'in_progress')->count();
+        $notStartedEnrollments = (clone $activeEnrollmentsQuery)->where('status', 'enrolled')->where('progress_percentage', '<=', 0)->count();
+
         $totalCertified = (clone $activeEnrollmentsQuery)
             ->where(function ($q) {
                 $q->where('status', 'completed')->orWhereNotNull('certificate_number');
             })
             ->count();
 
-        $selfStudyCount = (clone $activeEnrollmentsQuery)
+        $totalDeclarations = (clone $activeEnrollmentsQuery)
             ->where(function ($q) {
-                $q->where('attendance_path', 'self_study')
-                    ->orWhere('progress_percentage', '>', 0);
+                $q->whereNotNull('declaration_letter_path')->orWhereNotNull('declaration_signed_at');
             })
             ->count();
 
+        $liveZoomCount = (clone $activeEnrollmentsQuery)
+            ->where(function ($q) {
+                $q->where('attendance_path', 'live_zoom')
+                    ->orWhereHas('moduleAttendances', fn ($ma) => $ma->where('attendance_path', 'live_zoom'));
+            })
+            ->count();
+
+        $selfStudyCount = (clone $activeEnrollmentsQuery)
+            ->where(function ($q) {
+                $q->where('attendance_path', 'self_study')
+                    ->orWhere('progress_percentage', '>', 0)
+                    ->orWhereHas('moduleAttendances', fn ($ma) => $ma->where('attendance_path', 'self_study'));
+            })
+            ->count();
+
+        $unattendedCount = (clone $activeEnrollmentsQuery)
+            ->where(function ($q) {
+                $q->whereNull('attendance_path')->orWhere('attendance_path', 'none');
+            })
+            ->where('progress_percentage', '<=', 0)
+            ->whereDoesntHave('moduleAttendances')
+            ->count();
+
+        $avgProgress = $totalActiveEnrollments > 0
+            ? round((float) (clone $activeEnrollmentsQuery)->avg('progress_percentage'), 1)
+            : 0;
+
+        $completionPercentage = $totalActiveEnrollments > 0
+            ? round(($totalCertified / $totalActiveEnrollments) * 100, 1)
+            : 0;
+
+        $liveZoomPercentage = $totalActiveEnrollments > 0
+            ? round(($liveZoomCount / $totalActiveEnrollments) * 100, 1)
+            : 0;
+
         $selfStudyPercentage = $totalActiveEnrollments > 0
             ? round(($selfStudyCount / $totalActiveEnrollments) * 100, 1)
+            : 0;
+
+        $multiCoursePercentage = $totalParticipants > 0
+            ? round(($multiCourseParticipants / $totalParticipants) * 100, 1)
             : 0;
 
         $orphanParticipantsCount = Participant::whereDoesntHave('enrollments', fn ($q) => $q->whereHas('course'))->count();
         $orphanEnrollmentsCount = Enrollment::whereDoesntHave('course')->count();
 
         $stats = [
-            'total_courses' => Course::count(),
-            'active_courses' => Course::where('status', 'published')->count(),
-            'live_zoom_open' => Course::where('is_zoom_attendance_open', true)->count(),
+            // Courses & Curriculum
+            'total_courses' => $totalCourses,
+            'active_courses' => $activeCourses,
+            'ongoing_courses' => $ongoingCourses,
+            'completed_courses' => $completedCourses,
+            'archived_courses' => $archivedCourses,
+            'draft_courses' => $draftCourses,
+            'live_zoom_open' => $liveZoomOpen,
+            'total_modules' => $totalModules,
+            'total_lessons' => $totalLessons,
+            'total_quizzes' => $totalQuizzes,
+
+            // Participants
             'total_participants' => $totalParticipants,
+            'single_course_participants' => $singleCourseParticipants,
+            'multi_course_participants' => $multiCourseParticipants,
+            'multi_course_percentage' => $multiCoursePercentage,
+            'certified_participants' => $certifiedParticipants,
+            'gender_male' => $genderMale,
+            'gender_female' => $genderFemale,
+
+            // Learning, Attendance & Certification
             'total_enrollments' => $totalActiveEnrollments,
+            'completed_enrollments' => $completedEnrollments,
+            'in_progress_enrollments' => $inProgressEnrollments,
+            'not_started_enrollments' => $notStartedEnrollments,
             'total_certified' => $totalCertified,
+            'completion_percentage' => $completionPercentage,
+            'total_declarations' => $totalDeclarations,
+            'live_zoom_count' => $liveZoomCount,
+            'live_zoom_percentage' => $liveZoomPercentage,
             'self_study_count' => $selfStudyCount,
             'self_study_percentage' => $selfStudyPercentage,
+            'unattended_count' => $unattendedCount,
+            'avg_progress' => $avgProgress,
+
+            // Database sync health
             'orphan_count' => $orphanParticipantsCount + $orphanEnrollmentsCount,
         ];
 

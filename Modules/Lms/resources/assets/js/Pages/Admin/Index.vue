@@ -24,6 +24,12 @@ import {
     Lock,
     Loader2,
     RefreshCw,
+    Layers,
+    Archive,
+    FileEdit,
+    FileCheck,
+    UserCheck,
+    TrendingUp,
 } from "lucide-vue-next";
 
 const props = defineProps({
@@ -61,6 +67,11 @@ const resetFilters = () => {
     search.value = "";
     selectedStatus.value = "all";
     selectedCategory.value = "all";
+    applyFilters();
+};
+
+const filterByStatus = (status) => {
+    selectedStatus.value = status;
     applyFilters();
 };
 
@@ -356,78 +367,453 @@ const formatDateRange = (start, end) => {
                 </div>
             </div>
 
-            <!-- Overarching Stats Bar -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <!-- Overarching Comprehensive Stats Dashboard -->
+            <div class="space-y-4">
+                <!-- Row 1: Status Kelas, Kurikulum & Sesi Online (5 Kartu Interaktif) -->
                 <div
-                    class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm"
+                    class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5"
                 >
-                    <div class="flex items-center justify-between">
-                        <p
-                            class="text-xs font-medium text-slate-500 dark:text-slate-400"
-                        >
-                            Jumlah Peserta
-                        </p>
-                        <Users class="w-4 h-4 text-indigo-500" />
-                    </div>
-                    <p
-                        class="text-2xl font-bold text-slate-900 dark:text-white mt-1"
+                    <!-- 1. Total Kelas & Kurikulum -->
+                    <button
+                        type="button"
+                        @click="filterByStatus('all')"
+                        class="text-left bg-white dark:bg-slate-900 p-4 rounded-xl border transition-all shadow-sm hover:shadow-md cursor-pointer"
+                        :class="
+                            selectedStatus === 'all'
+                                ? 'border-indigo-400 dark:border-indigo-500 ring-1 ring-indigo-400/30'
+                                : 'border-slate-200 dark:border-slate-800 hover:border-indigo-300'
+                        "
                     >
-                        {{ stats.total_participants || 0 }}
-                    </p>
-                    <p class="text-[11px] text-slate-400 mt-0.5">
-                        Dari {{ stats.total_courses || 0 }} kelas ({{
-                            stats.active_courses || 0
-                        }}
-                        tayang)
-                    </p>
+                        <div class="flex items-center justify-between">
+                            <p
+                                class="text-xs font-semibold text-slate-500 dark:text-slate-400"
+                            >
+                                Total Kelas
+                            </p>
+                            <span
+                                class="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400"
+                            >
+                                <GraduationCap class="w-4 h-4" />
+                            </span>
+                        </div>
+                        <p
+                            class="text-2xl font-bold text-slate-900 dark:text-white mt-1.5"
+                        >
+                            {{ stats.total_courses || 0 }}
+                        </p>
+                        <div
+                            class="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400"
+                        >
+                            <span class="font-medium text-slate-700 dark:text-slate-300"
+                                >{{ stats.total_modules || 0 }} Modul</span
+                            >
+                            <span>&bull;</span>
+                            <span>{{ stats.total_lessons || 0 }} Bab</span>
+                            <span v-if="stats.total_quizzes > 0">&bull;</span>
+                            <span v-if="stats.total_quizzes > 0"
+                                >{{ stats.total_quizzes }} Kuis</span
+                            >
+                        </div>
+                    </button>
+
+                    <!-- 2. Kelas Aktif (Tayang) -->
+                    <button
+                        type="button"
+                        @click="filterByStatus('published')"
+                        class="text-left bg-white dark:bg-slate-900 p-4 rounded-xl border transition-all shadow-sm hover:shadow-md cursor-pointer"
+                        :class="
+                            selectedStatus === 'published'
+                                ? 'border-emerald-400 dark:border-emerald-500 ring-1 ring-emerald-400/30'
+                                : 'border-slate-200 dark:border-slate-800 hover:border-emerald-300'
+                        "
+                    >
+                        <div class="flex items-center justify-between">
+                            <p
+                                class="text-xs font-semibold text-slate-500 dark:text-slate-400"
+                            >
+                                Kelas Aktif (Tayang)
+                            </p>
+                            <span
+                                class="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400"
+                            >
+                                <CheckCircle2 class="w-4 h-4" />
+                            </span>
+                        </div>
+                        <div class="flex items-baseline gap-2 mt-1.5">
+                            <p
+                                class="text-2xl font-bold text-emerald-600 dark:text-emerald-400"
+                            >
+                                {{ stats.active_courses || 0 }}
+                            </p>
+                            <span
+                                class="text-[11px] font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded"
+                            >
+                                {{ stats.ongoing_courses || 0 }} berjalan
+                            </span>
+                        </div>
+                        <div
+                            class="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400"
+                        >
+                            Terbuka & dapat diakses peserta
+                        </div>
+                    </button>
+
+                    <!-- 3. Kelas Selesai / Arsip -->
+                    <button
+                        type="button"
+                        @click="filterByStatus('archived')"
+                        class="text-left bg-white dark:bg-slate-900 p-4 rounded-xl border transition-all shadow-sm hover:shadow-md cursor-pointer"
+                        :class="
+                            selectedStatus === 'archived'
+                                ? 'border-slate-400 dark:border-slate-500 ring-1 ring-slate-400/30'
+                                : 'border-slate-200 dark:border-slate-800 hover:border-slate-300'
+                        "
+                    >
+                        <div class="flex items-center justify-between">
+                            <p
+                                class="text-xs font-semibold text-slate-500 dark:text-slate-400"
+                            >
+                                Kelas Selesai
+                            </p>
+                            <span
+                                class="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                            >
+                                <Archive class="w-4 h-4" />
+                            </span>
+                        </div>
+                        <div class="flex items-baseline gap-2 mt-1.5">
+                            <p
+                                class="text-2xl font-bold text-slate-800 dark:text-slate-200"
+                            >
+                                {{ stats.completed_courses || 0 }}
+                            </p>
+                            <span
+                                class="text-[11px] text-slate-500 dark:text-slate-400"
+                            >
+                                ({{ stats.archived_courses || 0 }} diarsipkan)
+                            </span>
+                        </div>
+                        <div
+                            class="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400"
+                        >
+                            Melewati jadwal selesai / diarsipkan
+                        </div>
+                    </button>
+
+                    <!-- 4. Kelas Draft -->
+                    <button
+                        type="button"
+                        @click="filterByStatus('draft')"
+                        class="text-left bg-white dark:bg-slate-900 p-4 rounded-xl border transition-all shadow-sm hover:shadow-md cursor-pointer"
+                        :class="
+                            selectedStatus === 'draft'
+                                ? 'border-amber-400 dark:border-amber-500 ring-1 ring-amber-400/30'
+                                : 'border-slate-200 dark:border-slate-800 hover:border-amber-300'
+                        "
+                    >
+                        <div class="flex items-center justify-between">
+                            <p
+                                class="text-xs font-semibold text-slate-500 dark:text-slate-400"
+                            >
+                                Kelas Draf
+                            </p>
+                            <span
+                                class="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400"
+                            >
+                                <FileEdit class="w-4 h-4" />
+                            </span>
+                        </div>
+                        <p
+                            class="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1.5"
+                        >
+                            {{ stats.draft_courses || 0 }}
+                        </p>
+                        <div
+                            class="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400"
+                        >
+                            Tahap persiapan kurikulum & materi
+                        </div>
+                    </button>
+
+                    <!-- 5. Absen Online Buka (Live) -->
+                    <div
+                        class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm"
+                    >
+                        <div class="flex items-center justify-between">
+                            <p
+                                class="text-xs font-semibold text-slate-500 dark:text-slate-400"
+                            >
+                                Absen Online Buka
+                            </p>
+                            <span
+                                class="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400"
+                            >
+                                <Video class="w-4 h-4" />
+                            </span>
+                        </div>
+                        <div class="flex items-center gap-2 mt-1.5">
+                            <p
+                                class="text-2xl font-bold text-blue-600 dark:text-blue-400"
+                            >
+                                {{ stats.live_zoom_open || 0 }}
+                            </p>
+                            <span
+                                v-if="stats.live_zoom_open > 0"
+                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300"
+                            >
+                                <span
+                                    class="w-2 h-2 rounded-full bg-rose-500 animate-ping"
+                                ></span>
+                                LIVE
+                            </span>
+                        </div>
+                        <div
+                            class="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400"
+                        >
+                            Presensi Zoom:
+                            <span
+                                class="font-semibold text-slate-700 dark:text-slate-300"
+                                >{{ stats.live_zoom_count || 0 }}</span
+                            >
+                            ({{ stats.live_zoom_percentage ?? 0 }}%)
+                        </div>
+                    </div>
                 </div>
 
+                <!-- Row 2: Profil Peserta, Multi-Kelas, Belajar Mandiri & Kelulusan/Sertifikat (4 Kartu Utama Lengkap) -->
                 <div
-                    class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm"
+                    class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5"
                 >
-                    <div class="flex items-center justify-between">
-                        <p
-                            class="text-xs font-medium text-slate-500 dark:text-slate-400"
-                        >
-                            Sertifikat Terbit
-                        </p>
-                        <Award class="w-4 h-4 text-amber-500" />
-                    </div>
-                    <p
-                        class="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1"
+                    <!-- 1. Jumlah Peserta Unik & Demografi -->
+                    <div
+                        class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between"
                     >
-                        {{ stats.total_certified || 0 }}
-                    </p>
-                    <p class="text-[11px] text-slate-400 mt-0.5">
-                        Peserta lulus & bersertifikat
-                    </p>
-                </div>
+                        <div>
+                            <div class="flex items-center justify-between">
+                                <p
+                                    class="text-xs font-semibold text-slate-500 dark:text-slate-400"
+                                >
+                                    Jumlah Peserta
+                                </p>
+                                <span
+                                    class="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400"
+                                >
+                                    <Users class="w-4 h-4" />
+                                </span>
+                            </div>
+                            <div class="flex items-baseline gap-2 mt-1.5">
+                                <p
+                                    class="text-2xl font-bold text-slate-900 dark:text-white"
+                                >
+                                    {{ stats.total_participants || 0 }}
+                                </p>
+                                <span
+                                    class="text-xs text-slate-500 dark:text-slate-400"
+                                >
+                                    orang unik
+                                </span>
+                            </div>
+                        </div>
+                        <div
+                            class="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1 text-[11px] text-slate-500 dark:text-slate-400"
+                        >
+                            <div class="flex items-center justify-between">
+                                <span>Ikut 1 Kelas:</span>
+                                <span
+                                    class="font-semibold text-slate-700 dark:text-slate-300"
+                                    >{{
+                                        stats.single_course_participants || 0
+                                    }}
+                                    orang</span
+                                >
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <span>Gender (L / P):</span>
+                                <span
+                                    class="font-semibold text-slate-700 dark:text-slate-300"
+                                    >{{ stats.gender_male || 0 }} L &bull;
+                                    {{ stats.gender_female || 0 }} P</span
+                                >
+                            </div>
+                        </div>
+                    </div>
 
-                <div
-                    class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm"
-                >
-                    <div class="flex items-center justify-between">
-                        <p
-                            class="text-xs font-medium text-slate-500 dark:text-slate-400"
+                    <!-- 2. Peserta Multi-Kelas (> 1 Kelas) -->
+                    <div
+                        class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between"
+                    >
+                        <div>
+                            <div class="flex items-center justify-between">
+                                <p
+                                    class="text-xs font-semibold text-slate-500 dark:text-slate-400"
+                                >
+                                    Peserta Multi-Kelas (&gt; 1 Kelas)
+                                </p>
+                                <span
+                                    class="p-1.5 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400"
+                                >
+                                    <Layers class="w-4 h-4" />
+                                </span>
+                            </div>
+                            <div class="flex items-baseline gap-2 mt-1.5">
+                                <p
+                                    class="text-2xl font-bold text-purple-600 dark:text-purple-400"
+                                >
+                                    {{ stats.multi_course_participants || 0 }}
+                                </p>
+                                <span
+                                    class="text-xs font-semibold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/60 px-1.5 py-0.5 rounded"
+                                >
+                                    {{ stats.multi_course_percentage ?? 0 }}%
+                                </span>
+                            </div>
+                        </div>
+                        <div
+                            class="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1 text-[11px] text-slate-500 dark:text-slate-400"
                         >
-                            Belajar Mandiri
-                        </p>
-                        <BookOpen class="w-4 h-4 text-emerald-500" />
+                            <div class="flex items-center justify-between">
+                                <span>Peserta Lulus Unik:</span>
+                                <span
+                                    class="font-semibold text-emerald-600 dark:text-emerald-400"
+                                    >{{
+                                        stats.certified_participants || 0
+                                    }}
+                                    orang</span
+                                >
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <span>Rata-rata Progres:</span>
+                                <span
+                                    class="font-semibold text-slate-700 dark:text-slate-300"
+                                    >{{ stats.avg_progress ?? 0 }}%</span
+                                >
+                            </div>
+                        </div>
                     </div>
-                    <div class="flex items-baseline gap-2 mt-1">
-                        <p
-                            class="text-2xl font-bold text-emerald-600 dark:text-emerald-400"
+
+                    <!-- 3. Belajar Mandiri & Aktivitas Belajar -->
+                    <div
+                        class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between"
+                    >
+                        <div>
+                            <div class="flex items-center justify-between">
+                                <p
+                                    class="text-xs font-semibold text-slate-500 dark:text-slate-400"
+                                >
+                                    Belajar Mandiri
+                                </p>
+                                <span
+                                    class="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400"
+                                >
+                                    <BookOpen class="w-4 h-4" />
+                                </span>
+                            </div>
+                            <div class="flex items-baseline gap-2 mt-1.5">
+                                <p
+                                    class="text-2xl font-bold text-emerald-600 dark:text-emerald-400"
+                                >
+                                    {{ stats.self_study_percentage ?? 0 }}%
+                                </p>
+                                <span
+                                    class="text-xs text-slate-500 dark:text-slate-400"
+                                >
+                                    ({{ stats.self_study_count || 0 }} peserta)
+                                </span>
+                            </div>
+                            <!-- Mini Progress Bar -->
+                            <div
+                                class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mt-2"
+                            >
+                                <div
+                                    class="h-full bg-emerald-500 rounded-full transition-all duration-500"
+                                    :style="{
+                                        width: `${Math.min(100, stats.self_study_percentage || 0)}%`,
+                                    }"
+                                ></div>
+                            </div>
+                        </div>
+                        <div
+                            class="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1 text-[11px] text-slate-500 dark:text-slate-400"
                         >
-                            {{ stats.self_study_percentage ?? 0 }}%
-                        </p>
-                        <span class="text-xs text-slate-500 dark:text-slate-400">
-                            ({{ stats.self_study_count || 0 }} dari
-                            {{ stats.total_enrollments || 0 }})
-                        </span>
+                            <div class="flex items-center justify-between">
+                                <span>Sedang Belajar:</span>
+                                <span
+                                    class="font-semibold text-blue-600 dark:text-blue-400"
+                                    >{{ stats.in_progress_enrollments || 0 }}</span
+                                >
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <span>Belum Mulai / Hadir:</span>
+                                <span
+                                    class="font-semibold text-slate-700 dark:text-slate-300"
+                                    >{{ stats.unattended_count || 0 }}</span
+                                >
+                            </div>
+                        </div>
                     </div>
-                    <p class="text-[11px] text-slate-400 mt-0.5">
-                        Sudah mengikuti belajar mandiri
-                    </p>
+
+                    <!-- 4. Sertifikat Terbit & Komitmen Bekerja -->
+                    <div
+                        class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between"
+                    >
+                        <div>
+                            <div class="flex items-center justify-between">
+                                <p
+                                    class="text-xs font-semibold text-slate-500 dark:text-slate-400"
+                                >
+                                    Sertifikat Terbit
+                                </p>
+                                <span
+                                    class="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400"
+                                >
+                                    <Award class="w-4 h-4" />
+                                </span>
+                            </div>
+                            <div class="flex items-baseline gap-2 mt-1.5">
+                                <p
+                                    class="text-2xl font-bold text-amber-600 dark:text-amber-400"
+                                >
+                                    {{ stats.total_certified || 0 }}
+                                </p>
+                                <span
+                                    class="text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 px-1.5 py-0.5 rounded"
+                                >
+                                    {{ stats.completion_percentage ?? 0 }}% lulus
+                                </span>
+                            </div>
+                            <!-- Mini Progress Bar -->
+                            <div
+                                class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mt-2"
+                            >
+                                <div
+                                    class="h-full bg-amber-500 rounded-full transition-all duration-500"
+                                    :style="{
+                                        width: `${Math.min(100, stats.completion_percentage || 0)}%`,
+                                    }"
+                                ></div>
+                            </div>
+                        </div>
+                        <div
+                            class="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1 text-[11px] text-slate-500 dark:text-slate-400"
+                        >
+                            <div class="flex items-center justify-between">
+                                <span>Status Selesai (100%):</span>
+                                <span
+                                    class="font-semibold text-emerald-600 dark:text-emerald-400"
+                                    >{{
+                                        stats.completed_enrollments || 0
+                                    }}</span
+                                >
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <span>Surat Komitmen TTD:</span>
+                                <span
+                                    class="font-semibold text-slate-700 dark:text-slate-300"
+                                    >{{ stats.total_declarations || 0 }}</span
+                                >
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
