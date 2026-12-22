@@ -253,30 +253,28 @@ const submitDeleteParticipant = () => {
     });
 };
 
-// Sync & Clean Orphaned Participants
+// Sync & Clean Orphaned Participants (Modal + Permanent Purge)
+const showSyncModal = ref(false);
 const isSyncing = ref(false);
-const syncParticipants = () => {
-    const orphanInfo =
-        props.stats?.orphan_count > 0
-            ? `Ditemukan ${props.stats.orphan_count} data sampah/yatim dari kelas yang telah dihapus. `
-            : "";
-    if (
-        confirm(
-            `${orphanInfo}Sinkronkan database peserta sekarang? Data pendaftaran dan peserta sampah yang tidak lagi terhubung ke kelas aktif akan dibersihkan.`,
-        )
-    ) {
-        isSyncing.value = true;
-        router.post(
-            "/admin/lms/sync-participants",
-            {},
-            {
-                preserveScroll: true,
-                onFinish: () => {
-                    isSyncing.value = false;
-                },
+
+const openSyncModal = () => {
+    showSyncModal.value = true;
+};
+
+const executeSyncParticipants = () => {
+    if (isSyncing.value) return;
+    isSyncing.value = true;
+    router.post(
+        "/admin/lms/sync-participants",
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                isSyncing.value = false;
+                showSyncModal.value = false;
             },
-        );
-    }
+        },
+    );
 };
 
 // Helper: initial avatar letter
@@ -332,10 +330,16 @@ const getInitial = (name) => {
 
                     <div class="flex flex-wrap items-center gap-2.5 shrink-0">
                         <button
-                            @click="syncParticipants"
+                            type="button"
+                            @click="openSyncModal"
                             :disabled="isSyncing"
-                            title="Bersihkan data peserta & pendaftaran yatim dari kelas yang sudah dihapus"
-                            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-sm font-semibold hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
+                            title="Sinkronkan & bersihkan permanen peserta yatim dan bekas kelas yang sudah dihapus dari database"
+                            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
+                            :class="
+                                stats?.orphan_count > 0
+                                    ? 'border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 hover:bg-amber-100'
+                                    : 'border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
+                            "
                         >
                             <RefreshCw
                                 class="w-4 h-4"
@@ -344,13 +348,13 @@ const getInitial = (name) => {
                             <span>{{
                                 isSyncing
                                     ? "Menyinkronkan..."
-                                    : "Sinkron Peserta"
+                                    : "Sinkron & Bersihkan Peserta"
                             }}</span>
                             <span
                                 v-if="stats?.orphan_count > 0"
-                                class="px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-amber-500 text-white"
+                                class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-rose-600 text-white"
                             >
-                                {{ stats.orphan_count }}
+                                {{ stats.orphan_count }} Sampah
                             </span>
                         </button>
                         <Link
@@ -2004,6 +2008,170 @@ const getInitial = (name) => {
                             }}</span>
                         </button>
                     </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal: Sinkron & Bersihkan Sampah Database Peserta -->
+        <div
+            v-if="showSyncModal"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm"
+        >
+            <div
+                class="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-5"
+            >
+                <div
+                    class="flex items-center justify-between border-b pb-4 border-slate-200 dark:border-slate-800"
+                >
+                    <div class="flex items-center gap-3">
+                        <span
+                            class="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400"
+                        >
+                            <RefreshCw
+                                class="w-5 h-5"
+                                :class="{ 'animate-spin': isSyncing }"
+                            />
+                        </span>
+                        <div>
+                            <h3
+                                class="text-lg font-bold text-slate-900 dark:text-white"
+                            >
+                                Sinkron & Bersihkan Database Peserta
+                            </h3>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">
+                                Hapus permanen peserta & kelas yang sudah dihapus
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        @click="showSyncModal = false"
+                        class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xl font-bold"
+                    >
+                        &times;
+                    </button>
+                </div>
+
+                <div class="space-y-3 text-xs">
+                    <div
+                        class="grid grid-cols-3 gap-2.5 text-center bg-slate-50 dark:bg-slate-800/70 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700"
+                    >
+                        <div>
+                            <p class="text-slate-500 dark:text-slate-400">
+                                Peserta Yatim
+                            </p>
+                            <p
+                                class="text-xl font-bold mt-0.5"
+                                :class="
+                                    (stats?.orphan_participants_count || 0) > 0
+                                        ? 'text-rose-600 dark:text-rose-400'
+                                        : 'text-emerald-600 dark:text-emerald-400'
+                                "
+                            >
+                                {{ stats?.orphan_participants_count || 0 }}
+                            </p>
+                        </div>
+                        <div
+                            class="border-x border-slate-200 dark:border-slate-700"
+                        >
+                            <p class="text-slate-500 dark:text-slate-400">
+                                Pendaftaran Sampah
+                            </p>
+                            <p
+                                class="text-xl font-bold mt-0.5"
+                                :class="
+                                    (stats?.orphan_enrollments_count || 0) > 0
+                                        ? 'text-amber-600 dark:text-amber-400'
+                                        : 'text-emerald-600 dark:text-emerald-400'
+                                "
+                            >
+                                {{ stats?.orphan_enrollments_count || 0 }}
+                            </p>
+                        </div>
+                        <div>
+                            <p class="text-slate-500 dark:text-slate-400">
+                                Bekas Kelas Hapus
+                            </p>
+                            <p
+                                class="text-xl font-bold mt-0.5"
+                                :class="
+                                    (stats?.trashed_courses_count || 0) > 0
+                                        ? 'text-amber-600 dark:text-amber-400'
+                                        : 'text-emerald-600 dark:text-emerald-400'
+                                "
+                            >
+                                {{ stats?.trashed_courses_count || 0 }}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div
+                        v-if="stats?.orphan_count > 0"
+                        class="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-rose-800 dark:text-rose-200 space-y-1.5"
+                    >
+                        <p class="font-bold">
+                            Tindakan ini akan menghapus permanen dari database:
+                        </p>
+                        <ul class="list-disc pl-4 space-y-1">
+                            <li>
+                                Peserta yang sudah dikeluarkan atau berasal dari
+                                kelas yang telah dihapus (tidak terdaftar di
+                                kelas aktif mana pun).
+                            </li>
+                            <li>
+                                Riwayat pendaftaran, progres belajar, kuis, dan
+                                bekas kelas yang sudah berada di tong sampah.
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div
+                        v-else
+                        class="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 text-emerald-800 dark:text-emerald-200 flex items-center gap-2.5"
+                    >
+                        <CheckCircle2 class="w-5 h-5 shrink-0 text-emerald-600" />
+                        <span>
+                            Database saat ini sudah sinkron dan bersih (Total
+                            Peserta Aktif:
+                            <strong>{{ stats?.total_participants || 0 }}</strong
+                            >).
+                        </span>
+                    </div>
+                </div>
+
+                <div
+                    class="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-3"
+                >
+                    <button
+                        type="button"
+                        @click="showSyncModal = false"
+                        class="px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        @click="executeSyncParticipants"
+                        :disabled="isSyncing"
+                        class="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                        <Loader2
+                            v-if="isSyncing"
+                            class="w-4 h-4 animate-spin shrink-0"
+                        />
+                        <Trash2
+                            v-else-if="stats?.orphan_count > 0"
+                            class="w-4 h-4 shrink-0"
+                        />
+                        <RefreshCw v-else class="w-4 h-4 shrink-0" />
+                        <span>{{
+                            isSyncing
+                                ? "Membersihkan Database..."
+                                : stats?.orphan_count > 0
+                                  ? "Ya, Sinkron & Hapus Permanen"
+                                  : "Jalankan Sinkronisasi"
+                        }}</span>
+                    </button>
                 </div>
             </div>
         </div>

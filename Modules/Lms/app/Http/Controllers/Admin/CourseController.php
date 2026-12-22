@@ -14,9 +14,12 @@ use Inertia\Response;
 use Modules\Lms\Models\Course;
 use Modules\Lms\Models\Enrollment;
 use Modules\Lms\Models\Lesson;
+use Modules\Lms\Models\LessonProgress;
 use Modules\Lms\Models\Module;
+use Modules\Lms\Models\ModuleAttendance;
 use Modules\Lms\Models\Participant;
 use Modules\Lms\Models\Quiz;
+use Modules\Lms\Models\QuizAttempt;
 
 class CourseController extends Controller
 {
@@ -173,6 +176,8 @@ class CourseController extends Controller
 
         $orphanParticipantsCount = Participant::whereDoesntHave('enrollments', fn ($q) => $q->whereHas('course'))->count();
         $orphanEnrollmentsCount = Enrollment::whereDoesntHave('course')->count();
+        $trashedCoursesCount = Course::onlyTrashed()->count();
+        $rawParticipantsCount = Participant::count();
 
         $stats = [
             // Courses & Curriculum
@@ -189,6 +194,7 @@ class CourseController extends Controller
 
             // Participants
             'total_participants' => $totalParticipants,
+            'raw_participants' => $rawParticipantsCount,
             'single_course_participants' => $singleCourseParticipants,
             'multi_course_participants' => $multiCourseParticipants,
             'multi_course_percentage' => $multiCoursePercentage,
@@ -212,7 +218,10 @@ class CourseController extends Controller
             'avg_progress' => $avgProgress,
 
             // Database sync health
-            'orphan_count' => $orphanParticipantsCount + $orphanEnrollmentsCount,
+            'orphan_participants_count' => $orphanParticipantsCount,
+            'orphan_enrollments_count' => $orphanEnrollmentsCount,
+            'trashed_courses_count' => $trashedCoursesCount,
+            'orphan_count' => $orphanParticipantsCount + $orphanEnrollmentsCount + $trashedCoursesCount,
         ];
 
         // Available categories list
@@ -504,16 +513,19 @@ class CourseController extends Controller
     }
 
     /**
-     * Synchronize and clean up orphaned enrollments (from deleted courses)
-     * and orphaned participants (without any active course enrollments).
+     * Synchronize and permanently clean up:
+     * 1. Soft-deleted courses (along with their covers, templates, modules, lessons, quizzes)
+     * 2. Orphaned enrollments, lesson progress, quiz attempts, and module attendances
+     * 3. Orphaned participants without any valid course enrollments (and their student user accounts)
      */
     public function syncParticipants(Request $request): RedirectResponse
     {
+        $purgedCourses = 0;
         $deletedEnrollments = 0;
         $deletedParticipants = 0;
 
-        DB::transaction(function () use (&$deletedEnrollments, &$deletedParticipants): void {
-            // 1. Delete enrollments belonging to soft-deleted or non-existent courses
+        DB::transaction(function () use (&$purgedCourses, &$deletedEnrollments, &$deletedParticipants): void {
+            // 1. Delete enrollments belonging to soft-deleted or non-existent courses first (including PDF declarations)
             $orphanEnrollments = Enrollment::whereDoesntHave('course')->get();
             foreach ($orphanEnrollments as $enrollment) {
                 if ($enrollment->declaration_letter_path) {
@@ -523,8 +535,34 @@ class CourseController extends Controller
                 $deletedEnrollments++;
             }
 
-            // 2. Delete participants that no longer have any active course enrollments
-            $orphanParticipants = Participant::with('user')->doesntHave('enrollments')->get();
+            // 2. Permanently purge soft-deleted courses and their stored media files
+            $trashedCourses = Course::onlyTrashed()->with(['lessons'])->get();
+            foreach ($trashedCourses as $trashedCourse) {
+                if ($trashedCourse->cover_image) {
+                    Storage::disk('public')->delete($trashedCourse->cover_image);
+                }
+                if ($trashedCourse->certificate_template_path) {
+                    Storage::disk('public')->delete($trashedCourse->certificate_template_path);
+                }
+                foreach ($trashedCourse->lessons as $lesson) {
+                    if ($lesson->media_path) {
+                        Storage::disk('public')->delete($lesson->media_path);
+                    }
+                }
+                $trashedCourse->forceDelete();
+                $purgedCourses++;
+            }
+
+            // 3. Clean up any dangling child progress/attendance/quiz rows without valid enrollment or course
+            LessonProgress::whereDoesntHave('enrollment')->orWhereDoesntHave('lesson')->delete();
+            QuizAttempt::whereDoesntHave('enrollment')->orWhereDoesntHave('quiz')->delete();
+            ModuleAttendance::whereDoesntHave('enrollment')->orWhereDoesntHave('course')->delete();
+
+            // 4. Permanently delete participants that no longer have any active/existing course enrollments
+            $orphanParticipants = Participant::with('user')
+                ->whereDoesntHave('enrollments', fn ($q) => $q->whereHas('course'))
+                ->get();
+
             foreach ($orphanParticipants as $participant) {
                 if ($participant->user_id && $participant->user) {
                     $linkedUser = $participant->user;
@@ -537,13 +575,24 @@ class CourseController extends Controller
             }
         });
 
-        if ($deletedEnrollments === 0 && $deletedParticipants === 0) {
-            return back()->with('success', 'Sinkronisasi selesai: Database peserta sudah bersih dan sinkron dengan seluruh kelas aktif.');
+        if ($purgedCourses === 0 && $deletedEnrollments === 0 && $deletedParticipants === 0) {
+            return back()->with('success', 'Sinkronisasi selesai: Database peserta & kelas sudah 100% bersih tanpa data sampah.');
+        }
+
+        $details = [];
+        if ($deletedParticipants > 0) {
+            $details[] = "{$deletedParticipants} peserta yatim/terhapus";
+        }
+        if ($deletedEnrollments > 0) {
+            $details[] = "{$deletedEnrollments} pendaftaran sampah";
+        }
+        if ($purgedCourses > 0) {
+            $details[] = "{$purgedCourses} bekas kelas terhapus";
         }
 
         return back()->with(
             'success',
-            "Sinkronisasi berhasil! {$deletedParticipants} peserta yatim dan {$deletedEnrollments} data pendaftaran sampah dari kelas terhapus telah dibersihkan."
+            'Sinkronisasi database berhasil! Dibersihkan permanen: '.implode(', ', $details).'.'
         );
     }
 }

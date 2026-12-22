@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
+use Modules\Lms\Models\Course;
 use Modules\Lms\Models\Enrollment;
 use Modules\Lms\Models\Participant;
 
@@ -51,6 +52,8 @@ class AllParticipantsController extends Controller
         }
 
         // Participation / Status Filter
+        // By default ('all'), only show active/valid participants attached to existing courses,
+        // so deleted/orphan participants never clutter the listing unless explicitly filtered via 'none'
         $filter = $request->input('filter', 'all');
         if ($filter === 'multiple') {
             $query->whereHas('enrollments', fn ($q) => $q->whereHas('course'), '>', 1);
@@ -64,6 +67,8 @@ class AllParticipantsController extends Controller
             $query->whereHas('enrollments', fn ($q) => $q->whereHas('course')->where('status', 'in_progress'));
         } elseif ($filter === 'certified') {
             $query->whereHas('enrollments', fn ($q) => $q->whereHas('course')->whereNotNull('certificate_number'));
+        } else {
+            $query->whereHas('enrollments', fn ($q) => $q->whereHas('course'));
         }
 
         // Sorting
@@ -97,6 +102,7 @@ class AllParticipantsController extends Controller
         // Calculate overarching LMS statistics for dashboard KPI widgets
         $orphanParticipantsCount = Participant::whereDoesntHave('enrollments', fn ($q) => $q->whereHas('course'))->count();
         $orphanEnrollmentsCount = Enrollment::whereDoesntHave('course')->count();
+        $trashedCoursesCount = Course::onlyTrashed()->count();
 
         $stats = [
             'total_participants' => Participant::whereHas('enrollments', fn ($q) => $q->whereHas('course'))->count(),
@@ -105,7 +111,10 @@ class AllParticipantsController extends Controller
             'total_enrollments' => Enrollment::whereHas('course')->count(),
             'total_completed' => Enrollment::whereHas('course')->where('status', 'completed')->count(),
             'total_certified' => Enrollment::whereHas('course')->whereNotNull('certificate_number')->count(),
-            'orphan_count' => $orphanParticipantsCount + $orphanEnrollmentsCount,
+            'orphan_participants_count' => $orphanParticipantsCount,
+            'orphan_enrollments_count' => $orphanEnrollmentsCount,
+            'trashed_courses_count' => $trashedCoursesCount,
+            'orphan_count' => $orphanParticipantsCount + $orphanEnrollmentsCount + $trashedCoursesCount,
         ];
 
         return Inertia::render('Lms::Admin/Participants', [
