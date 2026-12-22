@@ -40,9 +40,9 @@ const props = defineProps({
     authUser: Object,
 });
 
-// Search & Filter state
+// Search & Filter state (default status is 'published' = Kelas Aktif)
 const search = ref(props.filters.search || "");
-const selectedStatus = ref(props.filters.status || "all");
+const selectedStatus = ref(props.filters.status || "published");
 const selectedCategory = ref(props.filters.category || "all");
 
 const applyFilters = () => {
@@ -50,10 +50,7 @@ const applyFilters = () => {
         "/admin/lms",
         {
             search: search.value || undefined,
-            status:
-                selectedStatus.value !== "all"
-                    ? selectedStatus.value
-                    : undefined,
+            status: selectedStatus.value || "published",
             category:
                 selectedCategory.value !== "all"
                     ? selectedCategory.value
@@ -65,7 +62,7 @@ const applyFilters = () => {
 
 const resetFilters = () => {
     search.value = "";
-    selectedStatus.value = "all";
+    selectedStatus.value = "published";
     selectedCategory.value = "all";
     applyFilters();
 };
@@ -407,36 +404,13 @@ const formatDateRange = (start, end) => {
             <div
                 class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden"
             >
-                <!-- Top Strip: Interactive Course Status Pills + Curriculum & Live Session Summary -->
+                <!-- Top Strip: Interactive Course Status Pills (Default: Kelas Aktif -> Kelas Selesai -> Draf -> Seluruh Kelas) -->
                 <div
                     class="px-3.5 py-2.5 bg-slate-50/80 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2"
                 >
                     <!-- Interactive Filter Tabs -->
                     <div class="flex flex-wrap items-center gap-1.5">
-                        <button
-                            type="button"
-                            @click="filterByStatus('all')"
-                            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer"
-                            :class="
-                                selectedStatus === 'all'
-                                    ? 'bg-indigo-600 text-white shadow-sm'
-                                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-300'
-                            "
-                        >
-                            <GraduationCap class="w-3.5 h-3.5" />
-                            <span>Semua Kelas</span>
-                            <span
-                                class="px-1.5 py-0.2 rounded-md text-[11px] font-bold"
-                                :class="
-                                    selectedStatus === 'all'
-                                        ? 'bg-white/20 text-white'
-                                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                                "
-                            >
-                                {{ stats.total_courses || 0 }}
-                            </span>
-                        </button>
-
+                        <!-- 1. Kelas Aktif (Default) -->
                         <button
                             type="button"
                             @click="filterByStatus('published')"
@@ -468,6 +442,7 @@ const formatDateRange = (start, end) => {
                             </span>
                         </button>
 
+                        <!-- 2. Kelas Selesai (Hanya yang statusnya diubah ke Selesai/Arsip) -->
                         <button
                             type="button"
                             @click="filterByStatus('archived')"
@@ -486,7 +461,7 @@ const formatDateRange = (start, end) => {
                                         : 'text-slate-500'
                                 "
                             />
-                            <span>Selesai / Arsip</span>
+                            <span>Kelas Selesai</span>
                             <span
                                 class="px-1.5 py-0.2 rounded-md text-[11px] font-bold"
                                 :class="
@@ -499,6 +474,7 @@ const formatDateRange = (start, end) => {
                             </span>
                         </button>
 
+                        <!-- 3. Kelas Draf -->
                         <button
                             type="button"
                             @click="filterByStatus('draft')"
@@ -529,153 +505,156 @@ const formatDateRange = (start, end) => {
                                 {{ stats.draft_courses || 0 }}
                             </span>
                         </button>
+
+                        <!-- 4. Seluruh Kelas -->
+                        <button
+                            type="button"
+                            @click="filterByStatus('all')"
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer"
+                            :class="
+                                selectedStatus === 'all'
+                                    ? 'bg-indigo-600 text-white shadow-sm'
+                                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-300'
+                            "
+                        >
+                            <GraduationCap
+                                class="w-3.5 h-3.5"
+                                :class="
+                                    selectedStatus === 'all'
+                                        ? 'text-white'
+                                        : 'text-indigo-500'
+                                "
+                            />
+                            <span>Seluruh Kelas</span>
+                            <span
+                                class="px-1.5 py-0.2 rounded-md text-[11px] font-bold"
+                                :class="
+                                    selectedStatus === 'all'
+                                        ? 'bg-white/20 text-white'
+                                        : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
+                                "
+                            >
+                                {{ stats.total_courses || 0 }}
+                            </span>
+                        </button>
                     </div>
 
-                    <!-- Right Badges: Curriculum Totals & Live Zoom Status -->
+                    <!-- Right Summary: Kelas Berjalan Indicator (Clean, without Absen Live / Modul badges) -->
                     <div
                         class="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300"
                     >
                         <div
-                            class="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
-                        >
-                            <span class="font-semibold text-slate-800 dark:text-slate-200"
-                                >{{ stats.total_modules || 0 }} Modul</span
-                            >
-                            <span class="text-slate-300 dark:text-slate-600"
-                                >|</span
-                            >
-                            <span class="font-semibold text-slate-800 dark:text-slate-200"
-                                >{{ stats.total_lessons || 0 }} Bab</span
-                            >
-                            <template v-if="stats.total_quizzes > 0">
-                                <span class="text-slate-300 dark:text-slate-600"
-                                    >|</span
-                                >
-                                <span
-                                    class="font-semibold text-slate-800 dark:text-slate-200"
-                                    >{{ stats.total_quizzes }} Kuis</span
-                                >
-                            </template>
-                        </div>
-
-                        <div
-                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-semibold"
-                            :class="
-                                stats.live_zoom_open > 0
-                                    ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
-                                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
-                            "
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
                         >
                             <span
-                                v-if="stats.live_zoom_open > 0"
-                                class="w-2 h-2 rounded-full bg-rose-500 animate-ping"
+                                class="w-2 h-2 rounded-full bg-emerald-500"
                             ></span>
-                            <Video v-else class="w-3.5 h-3.5 text-blue-500" />
-                            <span
-                                >Absen Live:
-                                <strong class="text-slate-900 dark:text-white">{{
-                                    stats.live_zoom_open || 0
-                                }}</strong>
-                                Buka</span
-                            >
-                            <span class="text-slate-300 dark:text-slate-600"
-                                >&bull;</span
-                            >
-                            <span
-                                >Zoom:
-                                <strong class="text-blue-600 dark:text-blue-400"
-                                    >{{ stats.live_zoom_count || 0 }} ({{
-                                        stats.live_zoom_percentage ?? 0
-                                    }}%)</strong
-                                ></span
-                            >
+                            <span>
+                                Kelas Berjalan:
+                                <strong
+                                    class="text-emerald-600 dark:text-emerald-400"
+                                    >{{ stats.active_courses || 0 }}</strong
+                                >
+                                <span class="text-slate-400"
+                                    >/ {{ stats.total_courses || 0 }} kelas</span
+                                >
+                            </span>
                         </div>
                     </div>
                 </div>
 
-                <!-- Main Dense 4-Column KPI Grid (Divided cleanly, readable typography, zero wasted space) -->
+                <!-- Main Dense 4-Column KPI Grid -->
                 <div
                     class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800"
                 >
-                    <!-- Col 1: Jumlah Peserta Unik -->
+                    <!-- Col 1: Kelas & Pelajaran (Total Kelas + Modul, Bab, Kuis) -->
                     <div class="px-4 py-3 flex flex-col justify-between gap-2">
                         <div class="flex items-center justify-between gap-2">
                             <div class="flex items-center gap-2">
                                 <span
                                     class="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400"
                                 >
-                                    <Users class="w-4 h-4" />
+                                    <Layers class="w-4 h-4" />
                                 </span>
                                 <span
                                     class="text-xs font-bold text-slate-700 dark:text-slate-200"
                                 >
-                                    Jumlah Peserta
+                                    Kelas &amp; Pelajaran
                                 </span>
                             </div>
                             <div class="flex items-baseline gap-1">
                                 <span
-                                    class="text-xl font-extrabold text-slate-900 dark:text-white"
+                                    class="text-xl font-extrabold text-indigo-600 dark:text-indigo-400"
                                 >
-                                    {{ stats.total_participants || 0 }}
+                                    {{ stats.total_courses || 0 }}
                                 </span>
                                 <span
                                     class="text-xs font-medium text-slate-500 dark:text-slate-400"
-                                    >orang</span
                                 >
+                                    kelas
+                                </span>
                             </div>
                         </div>
                         <div
                             class="flex flex-wrap items-center justify-between gap-1.5 text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1.5 rounded-lg"
                         >
                             <span
-                                >1 Kelas:
-                                <strong
+                                ><strong
                                     class="text-slate-900 dark:text-white"
-                                    >{{
-                                        stats.single_course_participants || 0
-                                    }}</strong
-                                ></span
+                                    >{{ stats.total_modules || 0 }}</strong
+                                >
+                                Modul</span
                             >
                             <span class="text-slate-300 dark:text-slate-600"
                                 >|</span
                             >
                             <span
-                                ><strong class="text-blue-600 dark:text-blue-400"
-                                    >{{ stats.gender_male || 0 }} L</strong
+                                ><strong
+                                    class="text-slate-900 dark:text-white"
+                                    >{{ stats.total_lessons || 0 }}</strong
                                 >
-                                &bull;
-                                <strong class="text-pink-600 dark:text-pink-400"
-                                    >{{ stats.gender_female || 0 }} P</strong
-                                ></span
+                                Bab</span
+                            >
+                            <span class="text-slate-300 dark:text-slate-600"
+                                >|</span
+                            >
+                            <span
+                                ><strong
+                                    class="text-indigo-600 dark:text-indigo-400"
+                                    >{{ stats.total_quizzes || 0 }}</strong
+                                >
+                                Kuis</span
                             >
                         </div>
                     </div>
 
-                    <!-- Col 2: Peserta Multi-Kelas (> 1 Kelas) -->
+                    <!-- Col 2: Total Peserta Kelas & Peserta Riil (Gabung 1 Kartu) -->
                     <div class="px-4 py-3 flex flex-col justify-between gap-2">
                         <div class="flex items-center justify-between gap-2">
                             <div class="flex items-center gap-2">
                                 <span
                                     class="p-1.5 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400"
                                 >
-                                    <Layers class="w-4 h-4" />
+                                    <Users class="w-4 h-4" />
                                 </span>
                                 <span
                                     class="text-xs font-bold text-slate-700 dark:text-slate-200"
                                 >
-                                    Ikut &gt; 1 Kelas
+                                    Peserta Kelas &amp; Riil
                                 </span>
                             </div>
                             <div class="flex items-baseline gap-1.5">
                                 <span
-                                    class="text-xl font-extrabold text-purple-600 dark:text-purple-400"
+                                    class="text-xl font-extrabold text-slate-900 dark:text-white"
+                                    title="Total keikutsertaan peserta di seluruh kelas"
                                 >
-                                    {{ stats.multi_course_participants || 0 }}
+                                    {{ stats.total_enrollments || 0 }}
                                 </span>
                                 <span
                                     class="text-xs font-bold px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300"
+                                    title="Jumlah orang asli / peserta unik"
                                 >
-                                    {{ stats.multi_course_percentage ?? 0 }}%
+                                    {{ stats.total_participants || 0 }} Riil
                                 </span>
                             </div>
                         </div>
@@ -683,21 +662,23 @@ const formatDateRange = (start, end) => {
                             class="flex flex-wrap items-center justify-between gap-1.5 text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1.5 rounded-lg"
                         >
                             <span
-                                >Lulus Unik:
+                                >Ikut &gt; 1 Kelas:
                                 <strong
-                                    class="text-emerald-600 dark:text-emerald-400"
+                                    class="text-purple-600 dark:text-purple-400"
                                     >{{
-                                        stats.certified_participants || 0
+                                        stats.multi_course_participants || 0
                                     }}</strong
-                                ></span
+                                >
+                                ({{ stats.multi_course_percentage ?? 0 }}%)</span
                             >
                             <span class="text-slate-300 dark:text-slate-600"
                                 >|</span
                             >
                             <span
-                                >Rata Progres:
-                                <strong class="text-slate-900 dark:text-white"
-                                    >{{ stats.avg_progress ?? 0 }}%</strong
+                                ><strong class="text-blue-600 dark:text-blue-400"
+                                    >{{ stats.gender_male || 0 }}L</strong
+                                >/<strong class="text-pink-600 dark:text-pink-400"
+                                    >{{ stats.gender_female || 0 }}P</strong
                                 ></span
                             >
                         </div>
@@ -786,11 +767,11 @@ const formatDateRange = (start, end) => {
                             class="flex flex-wrap items-center justify-between gap-1.5 text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1.5 rounded-lg"
                         >
                             <span
-                                >Selesai 100%:
+                                >Lulus Riil:
                                 <strong
                                     class="text-emerald-600 dark:text-emerald-400"
                                     >{{
-                                        stats.completed_enrollments || 0
+                                        stats.certified_participants || 0
                                     }}</strong
                                 ></span
                             >
@@ -834,10 +815,10 @@ const formatDateRange = (start, end) => {
                         @change="applyFilters"
                         class="text-xs font-medium bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     >
-                        <option value="all">Semua Status</option>
-                        <option value="published">Tayang (Aktif)</option>
-                        <option value="draft">Draf</option>
-                        <option value="archived">Selesai / Arsip</option>
+                        <option value="published">Kelas Aktif (Tayang)</option>
+                        <option value="archived">Kelas Selesai</option>
+                        <option value="draft">Kelas Draf</option>
+                        <option value="all">Seluruh Kelas</option>
                     </select>
 
                     <!-- Category Filter -->
@@ -859,7 +840,7 @@ const formatDateRange = (start, end) => {
                     <button
                         v-if="
                             search ||
-                            selectedStatus !== 'all' ||
+                            selectedStatus !== 'published' ||
                             selectedCategory !== 'all'
                         "
                         @click="resetFilters"
@@ -870,20 +851,20 @@ const formatDateRange = (start, end) => {
                 </div>
             </div>
 
-            <!-- Card Grid View (Main Dashboard Workspace) -->
+            <!-- Compact Card Grid View (Main Dashboard Workspace) -->
             <div
                 v-if="courses.data && courses.data.length > 0"
-                class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
+                class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
             >
                 <div
                     v-for="course in courses.data"
                     :key="course.id"
-                    class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition-all flex flex-col justify-between overflow-hidden group"
+                    class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md hover:border-indigo-300 dark:hover:border-indigo-700 transition-all flex flex-col justify-between overflow-hidden group"
                 >
                     <div>
-                        <!-- Cover / Header Banner -->
+                        <!-- Compact Cover Banner -->
                         <div
-                            class="relative h-44 w-full bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-950 overflow-hidden"
+                            class="relative h-32 w-full bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-950 overflow-hidden"
                         >
                             <img
                                 v-if="course.cover_image"
@@ -893,101 +874,99 @@ const formatDateRange = (start, end) => {
                             />
                             <div
                                 v-else
-                                class="w-full h-full flex flex-col items-center justify-center text-white/40 p-4 text-center"
+                                class="w-full h-full flex flex-col items-center justify-center text-white/40 p-3 text-center"
                             >
-                                <GraduationCap class="w-12 h-12 mb-1" />
+                                <GraduationCap class="w-8 h-8 mb-0.5" />
                                 <span
-                                    class="text-xs font-semibold uppercase tracking-wider text-white/60"
+                                    class="text-[10px] font-semibold uppercase tracking-wider text-white/60"
                                     >BPVP Pangkep LMS</span
                                 >
                             </div>
 
                             <!-- Status Badge -->
                             <div
-                                class="absolute top-3 left-3 flex items-center gap-2"
+                                class="absolute top-2.5 left-2.5 flex items-center gap-1.5"
                             >
                                 <span
                                     v-if="course.status === 'published'"
-                                    class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/90 text-white backdrop-blur-sm"
+                                    class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-500/95 text-white backdrop-blur-sm shadow-sm"
                                 >
-                                    Tayang
+                                    Aktif
                                 </span>
                                 <span
                                     v-else-if="course.status === 'draft'"
-                                    class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/90 text-white backdrop-blur-sm"
+                                    class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-500/95 text-white backdrop-blur-sm shadow-sm"
                                 >
-                                    Draft
+                                    Draf
                                 </span>
                                 <span
                                     v-else
-                                    class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-600/90 text-white backdrop-blur-sm"
+                                    class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-700/95 text-white backdrop-blur-sm shadow-sm"
                                 >
-                                    Arsip
+                                    Selesai
                                 </span>
 
                                 <!-- Live Online Meeting Pulse Indicator -->
                                 <span
                                     v-if="course.is_zoom_attendance_open"
-                                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-600 text-white shadow-lg animate-pulse"
+                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-600 text-white shadow-lg animate-pulse"
                                 >
-                                    <Video class="w-3.5 h-3.5" />
-                                    ABSEN ONLINE BUKA
+                                    <Video class="w-3 h-3" />
+                                    LIVE
                                 </span>
                             </div>
 
                             <!-- Batch Pill -->
                             <div
                                 v-if="course.batch_name"
-                                class="absolute top-3 right-3"
+                                class="absolute top-2.5 right-2.5"
                             >
                                 <span
-                                    class="px-2.5 py-1 rounded-full text-xs font-medium bg-black/50 text-white backdrop-blur-sm"
+                                    class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-black/60 text-white backdrop-blur-sm"
                                 >
                                     {{ course.batch_name }}
                                 </span>
                             </div>
                         </div>
 
-                        <!-- Card Body -->
-                        <div class="p-5 space-y-4">
+                        <!-- Compact Card Body -->
+                        <div class="p-3.5 space-y-2.5">
                             <div>
                                 <div
-                                    class="flex items-center gap-2 flex-wrap text-xs mb-1"
+                                    class="flex items-center justify-between gap-1.5 text-[11px] mb-1"
                                 >
                                     <span
-                                        v-if="course.category"
-                                        class="font-semibold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider"
+                                        class="font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wide truncate"
                                     >
-                                        {{ course.category }}
+                                        {{ course.category || "Vokasi Umum" }}
                                     </span>
                                     <span
-                                        v-if="course.category"
-                                        class="text-slate-300 dark:text-slate-600"
-                                        >&bull;</span
-                                    >
-                                    <span
-                                        class="inline-flex items-center gap-1 font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50 px-2 py-0.5 rounded-md border border-amber-200/60 dark:border-amber-900/40 text-[11px]"
+                                        class="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50 px-1.5 py-0.5 rounded border border-amber-200/60 dark:border-amber-900/40 shrink-0"
                                     >
                                         <Calendar
                                             class="w-3 h-3 text-amber-500"
                                         />
                                         {{ course.duration_in_days || 1 }} Hari
-                                        Pelatihan
                                     </span>
                                 </div>
                                 <h3
-                                    class="text-lg font-bold text-slate-900 dark:text-white line-clamp-2 mt-0.5 group-hover:text-indigo-600 transition-colors"
+                                    class="text-sm font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug group-hover:text-indigo-600 transition-colors"
+                                    :title="course.title"
                                 >
                                     {{ course.title }}
                                 </h3>
-                                <div class="flex flex-col gap-1 mt-1.5">
+                                <div
+                                    class="flex flex-col gap-0.5 mt-1.5 text-xs text-slate-500 dark:text-slate-400"
+                                >
                                     <p
                                         v-if="course.instructor_name"
-                                        class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1"
+                                        class="truncate"
                                     >
-                                        <span>Instruktur:</span>
+                                        <span class="text-slate-400"
+                                            >Instruktur:</span
+                                        >
                                         <span
-                                            class="font-medium text-slate-700 dark:text-slate-300"
+                                            class="font-semibold text-slate-700 dark:text-slate-300 ml-1"
                                             >{{ course.instructor_name }}</span
                                         >
                                     </p>
@@ -995,12 +974,12 @@ const formatDateRange = (start, end) => {
                                         v-if="
                                             course.start_date || course.end_date
                                         "
-                                        class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5"
+                                        class="flex items-center gap-1 text-[11px]"
                                     >
                                         <Clock
-                                            class="w-3.5 h-3.5 text-slate-400 shrink-0"
+                                            class="w-3 h-3 text-slate-400 shrink-0"
                                         />
-                                        <span>{{
+                                        <span class="truncate">{{
                                             formatDateRange(
                                                 course.start_date,
                                                 course.end_date,
@@ -1010,46 +989,45 @@ const formatDateRange = (start, end) => {
                                 </div>
                             </div>
 
-                            <!-- Metrics Summary Grid on Card -->
+                            <!-- Compact Metrics Strip -->
                             <div
-                                class="grid grid-cols-3 gap-2 py-3 px-3 bg-slate-50 dark:bg-slate-800/60 rounded-lg text-center border border-slate-100 dark:border-slate-800"
+                                class="grid grid-cols-3 gap-1 py-2 px-2 bg-slate-50 dark:bg-slate-800/70 rounded-lg text-center border border-slate-100 dark:border-slate-800"
                             >
                                 <div>
                                     <p
-                                        class="text-[11px] text-slate-500 dark:text-slate-400"
+                                        class="text-[10px] font-medium text-slate-500 dark:text-slate-400"
                                     >
                                         Materi
                                     </p>
                                     <p
-                                        class="text-sm font-bold text-slate-800 dark:text-slate-200 mt-0.5"
+                                        class="text-xs font-bold text-slate-800 dark:text-slate-200"
                                     >
-                                        {{ course.modules_count || 0 }} Modul /
-                                        {{ course.lessons_count || 0 }} Bab
+                                        {{ course.modules_count || 0 }}M /
+                                        {{ course.lessons_count || 0 }}B
                                     </p>
                                 </div>
                                 <div
                                     class="border-x border-slate-200 dark:border-slate-700"
                                 >
                                     <p
-                                        class="text-[11px] text-slate-500 dark:text-slate-400"
+                                        class="text-[10px] font-medium text-slate-500 dark:text-slate-400"
                                     >
                                         Peserta
                                     </p>
                                     <p
-                                        class="text-sm font-bold text-indigo-600 dark:text-indigo-400 mt-0.5"
+                                        class="text-xs font-bold text-indigo-600 dark:text-indigo-400"
                                     >
                                         {{ course.enrollments_count || 0 }}
-                                        Orang
                                     </p>
                                 </div>
                                 <div>
                                     <p
-                                        class="text-[11px] text-slate-500 dark:text-slate-400"
+                                        class="text-[10px] font-medium text-slate-500 dark:text-slate-400"
                                     >
-                                        Lulus / Sertifikat
+                                        Lulus
                                     </p>
                                     <p
-                                        class="text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-0.5"
+                                        class="text-xs font-bold text-emerald-600 dark:text-emerald-400"
                                     >
                                         {{
                                             course.completed_enrollments_count ||
@@ -1061,60 +1039,56 @@ const formatDateRange = (start, end) => {
                         </div>
                     </div>
 
-                    <!-- Card Actions -->
+                    <!-- Compact Card Actions -->
                     <div
-                        class="p-5 pt-0 border-t border-slate-100 dark:border-slate-800/60 flex items-center justify-between gap-2 mt-2"
+                        class="px-3.5 pb-3.5 pt-2 border-t border-slate-100 dark:border-slate-800/60 flex items-center justify-between gap-1.5"
                     >
-                        <!-- Primary Action: 1-Window Workspace (Only if can_manage) -->
                         <Link
                             v-if="course.can_manage"
                             :href="`/admin/lms/${course.id}/workspace`"
-                            class="flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition-colors shadow-sm"
+                            class="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition-colors shadow-sm"
                         >
-                            <Settings2 class="w-4 h-4" />
-                            Kelola Kelas
+                            <Settings2 class="w-3.5 h-3.5" />
+                            Kelola
                         </Link>
                         <div
                             v-else
-                            class="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-400 bg-slate-100 dark:bg-slate-800 dark:text-slate-500 cursor-not-allowed select-none"
+                            class="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 bg-slate-100 dark:bg-slate-800 dark:text-slate-500 cursor-not-allowed select-none"
                             title="Hanya instruktur penanggung jawab atau Super Admin yang dapat mengelola kelas ini"
                         >
                             <Lock class="w-3.5 h-3.5" />
-                            <span>Instruktur Lain</span>
+                            <span>Terkunci</span>
                         </div>
 
-                        <!-- Duplicate Button (Always Available) -->
                         <button
                             @click="openDuplicateModal(course)"
                             title="Duplikasi Kelas beserta seluruh materinya"
-                            class="p-2 text-slate-600 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+                            class="p-1.5 text-slate-600 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
                         >
-                            <Copy class="w-4 h-4" />
+                            <Copy class="w-3.5 h-3.5" />
                         </button>
 
-                        <!-- Edit Info (Only if can_manage) -->
                         <button
                             v-if="course.can_manage"
                             @click="openEditModal(course)"
-                            title="Edit Info Kelas"
-                            class="p-2 text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+                            title="Edit Info & Status Kelas"
+                            class="p-1.5 text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
                         >
-                            <Edit3 class="w-4 h-4" />
+                            <Edit3 class="w-3.5 h-3.5" />
                         </button>
 
-                        <!-- Delete (Only if can_manage) -->
                         <button
                             v-if="course.can_manage"
                             :disabled="deletingCourseId === course.id"
                             @click="deleteCourse(course)"
                             title="Hapus Kelas"
-                            class="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
+                            class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
                         >
                             <Loader2
                                 v-if="deletingCourseId === course.id"
-                                class="w-4 h-4 animate-spin text-rose-600"
+                                class="w-3.5 h-3.5 animate-spin text-rose-600"
                             />
-                            <Trash2 v-else class="w-4 h-4" />
+                            <Trash2 v-else class="w-3.5 h-3.5" />
                         </button>
                     </div>
                 </div>
@@ -1291,10 +1265,10 @@ const formatDateRange = (start, end) => {
                                     Draf (Belum Terlihat Siswa)
                                 </option>
                                 <option value="published">
-                                    Tayang (Aktif)
+                                    Kelas Aktif (Tayang / Berjalan)
                                 </option>
                                 <option value="archived">
-                                    Diarsipkan (Selesai)
+                                    Kelas Selesai (Diarsipkan)
                                 </option>
                             </select>
                         </div>

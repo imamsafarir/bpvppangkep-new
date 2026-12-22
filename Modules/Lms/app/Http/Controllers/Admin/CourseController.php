@@ -47,11 +47,10 @@ class CourseController extends Controller
             });
         }
 
-        // Status filter
-        if ($status = $request->input('status')) {
-            if ($status !== 'all') {
-                $query->where('status', $status);
-            }
+        // Status filter: default to 'published' (Kelas Aktif) so only active courses show initially
+        $status = $request->input('status', 'published');
+        if ($status !== 'all') {
+            $query->where('status', $status);
         }
 
         // Category filter
@@ -69,27 +68,14 @@ class CourseController extends Controller
             return $course;
         });
 
-        // Calculate overarching statistics (scoped to active/non-deleted courses)
-        $today = Carbon::now('Asia/Makassar')->toDateString();
-
+        // Calculate overarching statistics (scoped to existing/non-deleted courses)
+        // Strict status-based counts: a course only enters 'completed_courses' when explicitly changed to 'archived' (Selesai)
         $totalCourses = Course::count();
         $activeCourses = Course::where('status', 'published')->count();
         $draftCourses = Course::where('status', 'draft')->count();
         $archivedCourses = Course::where('status', 'archived')->count();
-        $completedCourses = Course::where(function ($q) use ($today) {
-            $q->where('status', 'archived')
-                ->orWhere(function ($sub) use ($today) {
-                    $sub->where('status', 'published')
-                        ->whereNotNull('end_date')
-                        ->whereDate('end_date', '<', $today);
-                });
-        })->count();
-        $ongoingCourses = Course::where('status', 'published')
-            ->where(function ($q) use ($today) {
-                $q->whereNull('end_date')
-                    ->orWhereDate('end_date', '>=', $today);
-            })
-            ->count();
+        $completedCourses = $archivedCourses;
+        $ongoingCourses = $activeCourses;
 
         // Count live attendance open (including module-level attendance windows)
         $liveZoomOpen = Course::with('modules')->get()->filter(fn ($c) => $c->is_attendance_open_now)->count();
@@ -237,7 +223,7 @@ class CourseController extends Controller
             'categories' => $categories,
             'filters' => [
                 'search' => $request->input('search', ''),
-                'status' => $request->input('status', 'all'),
+                'status' => $status,
                 'category' => $request->input('category', 'all'),
             ],
             'authUser' => [
