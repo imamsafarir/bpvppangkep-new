@@ -66,6 +66,7 @@ Route::middleware(['auth', 'role:admin_lms,super_admin'])
     ->group(function () {
         // Main Card Grid Dashboard
         Route::get('/', [CourseController::class, 'index'])->name('index');
+        Route::post('/sync-participants', [CourseController::class, 'syncParticipants'])->name('sync-participants');
         Route::post('/', [CourseController::class, 'store'])->name('store');
         Route::match(['put', 'post'], '/{course}', [CourseController::class, 'update'])->name('update');
         Route::post('/{course}/update', [CourseController::class, 'update'])->name('update.post');

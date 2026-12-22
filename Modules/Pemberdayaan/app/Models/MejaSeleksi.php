@@ -12,7 +12,9 @@ class MejaSeleksi extends Model
     protected $table = 'pemberdayaan_meja_seleksi';
 
     protected $fillable = [
+        'kegiatan_id',
         'user_id',
+        'nomor_meja',
         'nama_meja',
         'lokasi',
         'is_active',
@@ -21,8 +23,14 @@ class MejaSeleksi extends Model
     protected function casts(): array
     {
         return [
+            'nomor_meja' => 'integer',
             'is_active' => 'boolean',
         ];
+    }
+
+    public function kegiatan(): BelongsTo
+    {
+        return $this->belongsTo(KegiatanSeleksi::class, 'kegiatan_id');
     }
 
     public function user(): BelongsTo

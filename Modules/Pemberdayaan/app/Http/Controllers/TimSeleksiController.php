@@ -5,8 +5,10 @@ namespace Modules\Pemberdayaan\Http\Controllers;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
+use Modules\Pemberdayaan\Models\KegiatanSeleksi;
 use Modules\Pemberdayaan\Models\MejaSeleksi;
 use Modules\Pemberdayaan\Models\NilaiSeleksi;
 use Modules\Pemberdayaan\Models\PertanyaanSeleksi;
@@ -18,93 +20,222 @@ class TimSeleksiController extends Controller
     {
         $user = $request->user();
 
-        $myMeja = MejaSeleksi::query()
+        // Active desk owned by current officer (if they have entered a kegiatan)
+        $activeMeja = MejaSeleksi::query()
+            ->with('kegiatan')
             ->where('user_id', $user->id)
-            ->orderByDesc('is_active')
-            ->orderBy('id')
-            ->get();
+            ->where('is_active', true)
+            ->orderByDesc('id')
+            ->first();
 
-        $activeMeja = $myMeja->firstWhere('is_active', true) ?? $myMeja->first();
+        $activeKegiatan = $activeMeja?->kegiatan;
 
-        $pesertaDiMeja = $activeMeja
+        // Available Kegiatan Seleksi cards for picker screen
+        $kegiatanList = KegiatanSeleksi::query()
+            ->where('status', 'aktif')
+            ->withCount([
+                'peserta as menunggu_count' => fn ($q) => $q->where('status', 'menunggu'),
+                'peserta as total_peserta_count',
+            ])
+            ->orderByDesc('tanggal_seleksi')
+            ->orderByDesc('id')
+            ->get()
+            ->map(function (KegiatanSeleksi $k) {
+                $activeDesks = MejaSeleksi::query()
+                    ->where('kegiatan_id', $k->id)
+                    ->where('is_active', true)
+                    ->pluck('nomor_meja')
+                    ->filter()
+                    ->map(fn ($n) => (int) $n)
+                    ->all();
+
+                return [
+                    'id' => $k->id,
+                    'nama_kegiatan' => $k->nama_kegiatan,
+                    'tanggal_seleksi' => $k->tanggal_seleksi?->format('Y-m-d'),
+                    'tanggal_selesai' => $k->tanggal_selesai?->format('Y-m-d'),
+                    'keterangan' => $k->keterangan,
+                    'menunggu_count' => $k->menunggu_count,
+                    'total_peserta_count' => $k->total_peserta_count,
+                    'meja_aktif_count' => count($activeDesks),
+                    'next_meja_number' => $this->findLowestAvailableNumber($activeDesks),
+                ];
+            });
+
+        $pesertaDiMeja = $activeMeja && $activeKegiatan
             ? PesertaSeleksi::query()
                 ->with('nilai')
+                ->where('kegiatan_id', $activeKegiatan->id)
                 ->where('meja_id', $activeMeja->id)
                 ->whereIn('status', ['dipanggil', 'sedang_seleksi'])
                 ->orderBy('dipanggil_at')
                 ->get()
             : collect();
 
-        $antrianMenunggu = PesertaSeleksi::query()
-            ->where('status', 'menunggu')
-            ->orderBy('id')
-            ->limit(50)
-            ->get();
+        $antrianMenunggu = $activeKegiatan
+            ? PesertaSeleksi::query()
+                ->where('kegiatan_id', $activeKegiatan->id)
+                ->where('status', 'menunggu')
+                ->orderBy('id')
+                ->get()
+            : collect();
 
-        $riwayatSelesai = PesertaSeleksi::query()
-            ->where('penilai_id', $user->id)
-            ->where('status', 'selesai')
-            ->orderByDesc('selesai_at')
-            ->limit(20)
-            ->get();
+        $kejuruanOptions = $activeKegiatan
+            ? PesertaSeleksi::query()
+                ->where('kegiatan_id', $activeKegiatan->id)
+                ->where('status', 'menunggu')
+                ->whereNotNull('kejuruan')
+                ->where('kejuruan', '!=', '')
+                ->distinct()
+                ->orderBy('kejuruan')
+                ->pluck('kejuruan')
+                ->values()
+            : collect();
 
-        $pertanyaan = PertanyaanSeleksi::query()
-            ->where('is_active', true)
-            ->orderBy('urutan')
-            ->orderBy('id')
-            ->get();
+        $riwayatSelesai = $activeKegiatan
+            ? PesertaSeleksi::query()
+                ->where('kegiatan_id', $activeKegiatan->id)
+                ->where('penilai_id', $user->id)
+                ->where('status', 'selesai')
+                ->orderByDesc('selesai_at')
+                ->limit(50)
+                ->get()
+            : collect();
+
+        $pertanyaan = $activeKegiatan
+            ? PertanyaanSeleksi::query()
+                ->where('kegiatan_id', $activeKegiatan->id)
+                ->where('is_active', true)
+                ->orderBy('urutan')
+                ->orderBy('id')
+                ->get()
+            : collect();
 
         $totalMaxScore = (int) $pertanyaan->sum('max_score');
 
+        $lokasiSuggestions = MejaSeleksi::query()
+            ->where('is_active', true)
+            ->when($activeKegiatan, fn ($q) => $q->where('kegiatan_id', $activeKegiatan->id))
+            ->whereNotNull('lokasi')
+            ->where('lokasi', '!=', '')
+            ->distinct()
+            ->orderBy('lokasi')
+            ->pluck('lokasi')
+            ->values();
+
+        $mejaTerpakai = $activeKegiatan
+            ? MejaSeleksi::query()
+                ->with('user:id,name')
+                ->where('kegiatan_id', $activeKegiatan->id)
+                ->where('is_active', true)
+                ->orderBy('nomor_meja')
+                ->get(['id', 'user_id', 'nomor_meja', 'nama_meja', 'lokasi'])
+            : collect();
+
         return Inertia::render('Pemberdayaan::TimSeleksi/Dashboard', [
-            'myMeja' => $myMeja,
+            'kegiatanList' => $kegiatanList,
+            'activeKegiatan' => $activeKegiatan,
             'activeMeja' => $activeMeja,
             'pesertaDiMeja' => $pesertaDiMeja,
             'antrianMenunggu' => $antrianMenunggu,
             'riwayatSelesai' => $riwayatSelesai,
             'pertanyaan' => $pertanyaan,
             'totalMaxScore' => $totalMaxScore,
-            'liveTvUrl' => route('pemberdayaan.live-tv'),
+            'lokasiSuggestions' => $lokasiSuggestions,
+            'mejaTerpakai' => $mejaTerpakai,
+            'kejuruanOptions' => $kejuruanOptions,
+            'liveTvUrl' => route('pemberdayaan.live-tv', $activeKegiatan ? ['kegiatan_id' => $activeKegiatan->id] : []),
         ]);
     }
 
-    public function storeMeja(Request $request): RedirectResponse
+    /**
+     * Officer selects a Kegiatan Seleksi card -> automatically assigned the lowest available desk number (1, 2, 3...).
+     */
+    public function masukKegiatan(Request $request, KegiatanSeleksi $kegiatan): RedirectResponse
     {
         $validated = $request->validate([
-            'nama_meja' => 'required|string|max:100',
             'lokasi' => 'required|string|max:255',
         ]);
 
-        // Deactivate previous desks of this user so the new one is active
-        MejaSeleksi::where('user_id', $request->user()->id)->update(['is_active' => false]);
+        $user = $request->user();
 
-        MejaSeleksi::create([
-            'user_id' => $request->user()->id,
-            'nama_meja' => $validated['nama_meja'],
-            'lokasi' => $validated['lokasi'],
-            'is_active' => true,
-        ]);
+        $meja = DB::transaction(function () use ($kegiatan, $user, $validated) {
+            // Deactivate any previous active desks of this officer first
+            MejaSeleksi::where('user_id', $user->id)
+                ->where('is_active', true)
+                ->update(['is_active' => false]);
 
-        return back()->with('success', 'Meja seleksi berhasil dibuat dan diaktifkan.');
+            // Lock active desks in this kegiatan so concurrent logins never collide
+            $usedNumbers = MejaSeleksi::query()
+                ->where('kegiatan_id', $kegiatan->id)
+                ->where('is_active', true)
+                ->lockForUpdate()
+                ->pluck('nomor_meja')
+                ->filter()
+                ->map(fn ($n) => (int) $n)
+                ->all();
+
+            $lowestNumber = $this->findLowestAvailableNumber($usedNumbers);
+
+            return MejaSeleksi::create([
+                'kegiatan_id' => $kegiatan->id,
+                'user_id' => $user->id,
+                'nomor_meja' => $lowestNumber,
+                'nama_meja' => 'Meja '.$lowestNumber,
+                'lokasi' => trim($validated['lokasi']),
+                'is_active' => true,
+            ]);
+        });
+
+        return back()->with('success', "Anda masuk ke {$kegiatan->nama_kegiatan} dan otomatis mendapatkan {$meja->nama_meja}.");
     }
 
+    /**
+     * Officer leaves their desk -> frees their desk number so the next officer can take the lowest available number.
+     */
+    public function keluarMeja(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+
+        $activeMejas = MejaSeleksi::query()
+            ->where('user_id', $user->id)
+            ->where('is_active', true)
+            ->get();
+
+        foreach ($activeMejas as $meja) {
+            // Return any still-called (unfinished) participants at this desk back to waiting queue
+            PesertaSeleksi::query()
+                ->where('meja_id', $meja->id)
+                ->whereIn('status', ['dipanggil', 'sedang_seleksi'])
+                ->update([
+                    'status' => 'menunggu',
+                    'meja_id' => null,
+                    'penilai_id' => null,
+                    'dipanggil_at' => null,
+                ]);
+
+            $meja->update(['is_active' => false]);
+        }
+
+        return back()->with('success', 'Anda telah keluar dari meja seleksi. Nomor meja kini tersedia kembali untuk tim lain.');
+    }
+
+    /**
+     * Update desk location without changing the auto-assigned desk number.
+     */
     public function updateMeja(Request $request, MejaSeleksi $meja): RedirectResponse
     {
         abort_unless($meja->user_id === $request->user()->id || $request->user()->hasRole(['super_admin', 'admin_pemberdayaan']), 403);
 
         $validated = $request->validate([
-            'nama_meja' => 'required|string|max:100',
             'lokasi' => 'required|string|max:255',
-            'is_active' => 'boolean',
         ]);
 
-        if (! empty($validated['is_active'])) {
-            MejaSeleksi::where('user_id', $meja->user_id)->where('id', '!=', $meja->id)->update(['is_active' => false]);
-        }
+        $meja->update([
+            'lokasi' => trim($validated['lokasi']),
+        ]);
 
-        $meja->update($validated);
-
-        return back()->with('success', 'Pengaturan meja seleksi berhasil diperbarui.');
+        return back()->with('success', "Lokasi {$meja->nama_meja} berhasil diperbarui.");
     }
 
     /**
@@ -139,7 +270,12 @@ class TimSeleksiController extends Controller
      */
     public function submitNilai(Request $request, PesertaSeleksi $peserta): RedirectResponse
     {
-        $pertanyaanAktif = PertanyaanSeleksi::where('is_active', true)->get()->keyBy('id');
+        $pertanyaanAktif = PertanyaanSeleksi::query()
+            ->when($peserta->kegiatan_id, fn ($q) => $q->where('kegiatan_id', $peserta->kegiatan_id))
+            ->where('is_active', true)
+            ->get()
+            ->keyBy('id');
+
         $totalMaxScore = (int) $pertanyaanAktif->sum('max_score');
 
         if ($totalMaxScore !== 100) {
@@ -205,5 +341,21 @@ class TimSeleksiController extends Controller
         $peserta->update($updates);
 
         return back()->with('success', "Status {$peserta->nama} diperbarui.");
+    }
+
+    /**
+     * Find the lowest unused positive integer (1, 2, 3...) for desk auto-assignment.
+     *
+     * @param  array<int, int>  $usedNumbers
+     */
+    protected function findLowestAvailableNumber(array $usedNumbers): int
+    {
+        $usedLookup = array_flip($usedNumbers);
+        $num = 1;
+        while (isset($usedLookup[$num])) {
+            $num++;
+        }
+
+        return $num;
     }
 }

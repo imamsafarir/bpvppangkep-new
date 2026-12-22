@@ -9,6 +9,7 @@ class PertanyaanSeleksi extends Model
     protected $table = 'pemberdayaan_pertanyaan_seleksi';
 
     protected $fillable = [
+        'kegiatan_id',
         'pertanyaan',
         'max_score',
         'urutan',

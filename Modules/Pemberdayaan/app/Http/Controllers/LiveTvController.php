@@ -32,6 +32,7 @@ class LiveTvController extends Controller
                 'pesertaAktif:id,nomor_antrian,nama,program_pelatihan,kejuruan,status,meja_id,dipanggil_at',
             ])
             ->where('is_active', true)
+            ->orderBy('nomor_meja')
             ->orderBy('nama_meja')
             ->get();
 

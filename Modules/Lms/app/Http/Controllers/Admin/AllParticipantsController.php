@@ -24,15 +24,17 @@ class AllParticipantsController extends Controller
                 'user:id,name,email,role',
             ])
             ->withCount([
-                'enrollments as total_enrollments_count',
+                'enrollments as total_enrollments_count' => function ($q) {
+                    $q->whereHas('course');
+                },
                 'enrollments as completed_enrollments_count' => function ($q) {
-                    $q->where('status', 'completed');
+                    $q->whereHas('course')->where('status', 'completed');
                 },
                 'enrollments as in_progress_enrollments_count' => function ($q) {
-                    $q->where('status', 'in_progress');
+                    $q->whereHas('course')->where('status', 'in_progress');
                 },
                 'enrollments as certified_enrollments_count' => function ($q) {
-                    $q->whereNotNull('certificate_number');
+                    $q->whereHas('course')->whereNotNull('certificate_number');
                 },
             ]);
 
@@ -51,17 +53,17 @@ class AllParticipantsController extends Controller
         // Participation / Status Filter
         $filter = $request->input('filter', 'all');
         if ($filter === 'multiple') {
-            $query->has('enrollments', '>', 1);
+            $query->whereHas('enrollments', fn ($q) => $q->whereHas('course'), '>', 1);
         } elseif ($filter === 'single') {
-            $query->has('enrollments', '=', 1);
+            $query->whereHas('enrollments', fn ($q) => $q->whereHas('course'), '=', 1);
         } elseif ($filter === 'none') {
-            $query->doesntHave('enrollments');
+            $query->whereDoesntHave('enrollments', fn ($q) => $q->whereHas('course'));
         } elseif ($filter === 'completed') {
-            $query->whereHas('enrollments', fn($q) => $q->where('status', 'completed'));
+            $query->whereHas('enrollments', fn ($q) => $q->whereHas('course')->where('status', 'completed'));
         } elseif ($filter === 'in_progress') {
-            $query->whereHas('enrollments', fn($q) => $q->where('status', 'in_progress'));
+            $query->whereHas('enrollments', fn ($q) => $q->whereHas('course')->where('status', 'in_progress'));
         } elseif ($filter === 'certified') {
-            $query->whereHas('enrollments', fn($q) => $q->whereNotNull('certificate_number'));
+            $query->whereHas('enrollments', fn ($q) => $q->whereHas('course')->whereNotNull('certificate_number'));
         }
 
         // Sorting
@@ -93,12 +95,17 @@ class AllParticipantsController extends Controller
         $participants = $query->paginate($perPage)->withQueryString();
 
         // Calculate overarching LMS statistics for dashboard KPI widgets
+        $orphanParticipantsCount = Participant::whereDoesntHave('enrollments', fn ($q) => $q->whereHas('course'))->count();
+        $orphanEnrollmentsCount = Enrollment::whereDoesntHave('course')->count();
+
         $stats = [
-            'total_participants' => Participant::count(),
-            'multi_training_participants' => Participant::has('enrollments', '>', 1)->count(),
-            'total_enrollments' => Enrollment::count(),
-            'total_completed' => Enrollment::where('status', 'completed')->count(),
-            'total_certified' => Enrollment::whereNotNull('certificate_number')->count(),
+            'total_participants' => Participant::whereHas('enrollments', fn ($q) => $q->whereHas('course'))->count(),
+            'raw_participants' => Participant::count(),
+            'multi_training_participants' => Participant::whereHas('enrollments', fn ($q) => $q->whereHas('course'), '>', 1)->count(),
+            'total_enrollments' => Enrollment::whereHas('course')->count(),
+            'total_completed' => Enrollment::whereHas('course')->where('status', 'completed')->count(),
+            'total_certified' => Enrollment::whereHas('course')->whereNotNull('certificate_number')->count(),
+            'orphan_count' => $orphanParticipantsCount + $orphanEnrollmentsCount,
         ];
 
         return Inertia::render('Lms::Admin/Participants', [

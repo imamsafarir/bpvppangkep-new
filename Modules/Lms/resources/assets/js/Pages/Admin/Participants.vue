@@ -253,6 +253,32 @@ const submitDeleteParticipant = () => {
     });
 };
 
+// Sync & Clean Orphaned Participants
+const isSyncing = ref(false);
+const syncParticipants = () => {
+    const orphanInfo =
+        props.stats?.orphan_count > 0
+            ? `Ditemukan ${props.stats.orphan_count} data sampah/yatim dari kelas yang telah dihapus. `
+            : "";
+    if (
+        confirm(
+            `${orphanInfo}Sinkronkan database peserta sekarang? Data pendaftaran dan peserta sampah yang tidak lagi terhubung ke kelas aktif akan dibersihkan.`,
+        )
+    ) {
+        isSyncing.value = true;
+        router.post(
+            "/admin/lms/sync-participants",
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => {
+                    isSyncing.value = false;
+                },
+            },
+        );
+    }
+};
+
 // Helper: initial avatar letter
 const getInitial = (name) => {
     if (!name) return "P";
@@ -304,7 +330,29 @@ const getInitial = (name) => {
                         </p>
                     </div>
 
-                    <div class="flex items-center gap-2.5 shrink-0">
+                    <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                        <button
+                            @click="syncParticipants"
+                            :disabled="isSyncing"
+                            title="Bersihkan data peserta & pendaftaran yatim dari kelas yang sudah dihapus"
+                            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-sm font-semibold hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
+                        >
+                            <RefreshCw
+                                class="w-4 h-4"
+                                :class="{ 'animate-spin': isSyncing }"
+                            />
+                            <span>{{
+                                isSyncing
+                                    ? "Menyinkronkan..."
+                                    : "Sinkron Peserta"
+                            }}</span>
+                            <span
+                                v-if="stats?.orphan_count > 0"
+                                class="px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-amber-500 text-white"
+                            >
+                                {{ stats.orphan_count }}
+                            </span>
+                        </button>
                         <Link
                             href="/admin/lms"
                             class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-700/80 transition-colors shadow-sm"

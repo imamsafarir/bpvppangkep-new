@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -62,14 +63,40 @@ class CourseController extends Controller
             return $course;
         });
 
-        // Calculate overarching statistics
+        // Calculate overarching statistics (scoped to active/non-deleted courses)
+        $activeEnrollmentsQuery = Enrollment::whereHas('course');
+        $totalActiveEnrollments = (clone $activeEnrollmentsQuery)->count();
+        $totalParticipants = Participant::whereHas('enrollments', fn ($q) => $q->whereHas('course'))->count();
+        $totalCertified = (clone $activeEnrollmentsQuery)
+            ->where(function ($q) {
+                $q->where('status', 'completed')->orWhereNotNull('certificate_number');
+            })
+            ->count();
+
+        $selfStudyCount = (clone $activeEnrollmentsQuery)
+            ->where(function ($q) {
+                $q->where('attendance_path', 'self_study')
+                    ->orWhere('progress_percentage', '>', 0);
+            })
+            ->count();
+
+        $selfStudyPercentage = $totalActiveEnrollments > 0
+            ? round(($selfStudyCount / $totalActiveEnrollments) * 100, 1)
+            : 0;
+
+        $orphanParticipantsCount = Participant::whereDoesntHave('enrollments', fn ($q) => $q->whereHas('course'))->count();
+        $orphanEnrollmentsCount = Enrollment::whereDoesntHave('course')->count();
+
         $stats = [
             'total_courses' => Course::count(),
             'active_courses' => Course::where('status', 'published')->count(),
             'live_zoom_open' => Course::where('is_zoom_attendance_open', true)->count(),
-            'total_participants' => Participant::count(),
-            'total_enrollments' => Enrollment::count(),
-            'total_certified' => Enrollment::where('status', 'completed')->count(),
+            'total_participants' => $totalParticipants,
+            'total_enrollments' => $totalActiveEnrollments,
+            'total_certified' => $totalCertified,
+            'self_study_count' => $selfStudyCount,
+            'self_study_percentage' => $selfStudyPercentage,
+            'orphan_count' => $orphanParticipantsCount + $orphanEnrollmentsCount,
         ];
 
         // Available categories list
@@ -92,6 +119,8 @@ class CourseController extends Controller
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
+                'role' => $user->role,
+                'roles' => $user->roles,
                 'is_instructor' => $user->hasRole(['admin_lms_instructor', 'instructor']) && ! $user->hasRole(['super_admin', 'admin', 'admin_lms']),
             ],
         ]);
@@ -280,6 +309,8 @@ class CourseController extends Controller
                 Storage::disk('public')->delete($course->cover_image);
             }
             $validated['cover_image'] = $request->file('cover_image')->store('lms/covers', 'public');
+        } else {
+            unset($validated['cover_image']);
         }
 
         $course->update($validated);
@@ -354,5 +385,49 @@ class CourseController extends Controller
 
         return redirect()->route('admin.lms.index')
             ->with('success', "Kelas '{$title}' berhasil dihapus.");
+    }
+
+    /**
+     * Synchronize and clean up orphaned enrollments (from deleted courses)
+     * and orphaned participants (without any active course enrollments).
+     */
+    public function syncParticipants(Request $request): RedirectResponse
+    {
+        $deletedEnrollments = 0;
+        $deletedParticipants = 0;
+
+        DB::transaction(function () use (&$deletedEnrollments, &$deletedParticipants): void {
+            // 1. Delete enrollments belonging to soft-deleted or non-existent courses
+            $orphanEnrollments = Enrollment::whereDoesntHave('course')->get();
+            foreach ($orphanEnrollments as $enrollment) {
+                if ($enrollment->declaration_letter_path) {
+                    Storage::disk('public')->delete($enrollment->declaration_letter_path);
+                }
+                $enrollment->delete();
+                $deletedEnrollments++;
+            }
+
+            // 2. Delete participants that no longer have any active course enrollments
+            $orphanParticipants = Participant::with('user')->doesntHave('enrollments')->get();
+            foreach ($orphanParticipants as $participant) {
+                if ($participant->user_id && $participant->user) {
+                    $linkedUser = $participant->user;
+                    if ($linkedUser->role === 'user' || $linkedUser->role === null) {
+                        $linkedUser->delete();
+                    }
+                }
+                $participant->delete();
+                $deletedParticipants++;
+            }
+        });
+
+        if ($deletedEnrollments === 0 && $deletedParticipants === 0) {
+            return back()->with('success', 'Sinkronisasi selesai: Database peserta sudah bersih dan sinkron dengan seluruh kelas aktif.');
+        }
+
+        return back()->with(
+            'success',
+            "Sinkronisasi berhasil! {$deletedParticipants} peserta yatim dan {$deletedEnrollments} data pendaftaran sampah dari kelas terhapus telah dibersihkan."
+        );
     }
 }

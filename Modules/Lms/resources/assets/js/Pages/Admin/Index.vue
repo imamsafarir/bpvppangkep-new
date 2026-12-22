@@ -23,6 +23,7 @@ import {
     AlertCircle,
     Lock,
     Loader2,
+    RefreshCw,
 } from "lucide-vue-next";
 
 const props = defineProps({
@@ -87,11 +88,20 @@ const form = useForm({
 });
 
 const currentCourseCover = ref(null);
+const coverPreviewUrl = ref(null);
+
+const clearCoverPreview = () => {
+    if (coverPreviewUrl.value) {
+        URL.revokeObjectURL(coverPreviewUrl.value);
+        coverPreviewUrl.value = null;
+    }
+};
 
 const openCreateModal = () => {
     isEditing.value = false;
     currentCourseId.value = null;
     currentCourseCover.value = null;
+    clearCoverPreview();
     form.reset();
     form.clearErrors();
     form.status = "draft";
@@ -102,6 +112,7 @@ const openEditModal = (course) => {
     isEditing.value = true;
     currentCourseId.value = course.id;
     currentCourseCover.value = course.cover_image || null;
+    clearCoverPreview();
     form.clearErrors();
     form.title = course.title || "";
     form.category = course.category || "";
@@ -119,16 +130,24 @@ const openEditModal = (course) => {
 
 const submitCourse = () => {
     if (isEditing.value) {
-        form.post(`/admin/lms/${currentCourseId.value}/update`, {
+        form.transform((data) => {
+            const payload = { ...data };
+            if (!payload.cover_image) {
+                delete payload.cover_image;
+            }
+            return payload;
+        }).post(`/admin/lms/${currentCourseId.value}/update`, {
             preserveScroll: true,
             onSuccess: () => {
+                clearCoverPreview();
                 showCourseModal.value = false;
             },
         });
     } else {
-        form.post("/admin/lms", {
+        form.transform((data) => data).post("/admin/lms", {
             preserveScroll: true,
             onSuccess: () => {
+                clearCoverPreview();
                 showCourseModal.value = false;
             },
         });
@@ -192,18 +211,46 @@ const deleteCourse = (course) => {
     }
 };
 
+// Sync & Clean Orphaned Participants Action
+const isSyncing = ref(false);
+const syncParticipants = () => {
+    const orphanInfo =
+        props.stats?.orphan_count > 0
+            ? `Ditemukan ${props.stats.orphan_count} data sampah/yatim dari kelas yang telah dihapus. `
+            : "";
+    if (
+        confirm(
+            `${orphanInfo}Sinkronkan database peserta sekarang? Data pendaftaran dan peserta sampah yang tidak lagi terhubung ke kelas aktif akan dibersihkan.`,
+        )
+    ) {
+        isSyncing.value = true;
+        router.post(
+            "/admin/lms/sync-participants",
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => {
+                    isSyncing.value = false;
+                },
+            },
+        );
+    }
+};
+
 const handleCoverChange = (e) => {
     const file = e.target.files[0] || null;
+    clearCoverPreview();
     if (file) {
         const sizeMb = file.size / (1024 * 1024);
         if (sizeMb > 10) {
             alert(
-                `Ukuran foto sampul "${file.name}" adalah ${sizeMb.toFixed(1)} MB, melebihi batas maksimal 10 MB.`
+                `Ukuran foto sampul "${file.name}" adalah ${sizeMb.toFixed(1)} MB, melebihi batas maksimal 10 MB.`,
             );
             e.target.value = "";
             form.cover_image = null;
             return;
         }
+        coverPreviewUrl.value = URL.createObjectURL(file);
     }
     form.cover_image = file;
 };
@@ -265,7 +312,27 @@ const formatDateRange = (start, end) => {
                     </div>
                 </div>
 
-                <div class="flex items-center gap-3">
+                <div class="flex flex-wrap items-center gap-3">
+                    <button
+                        @click="syncParticipants"
+                        :disabled="isSyncing"
+                        title="Bersihkan data peserta & pendaftaran yatim dari kelas yang sudah dihapus"
+                        class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg text-sm font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-800 shadow-sm transition-all disabled:opacity-50 cursor-pointer"
+                    >
+                        <RefreshCw
+                            class="w-4 h-4 text-emerald-600 dark:text-emerald-400"
+                            :class="{ 'animate-spin': isSyncing }"
+                        />
+                        <span>{{
+                            isSyncing ? "Menyinkronkan..." : "Sinkron Peserta"
+                        }}</span>
+                        <span
+                            v-if="stats.orphan_count > 0"
+                            class="px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-amber-500 text-white"
+                        >
+                            {{ stats.orphan_count }}
+                        </span>
+                    </button>
                     <Link
                         v-if="
                             authUser?.roles?.includes('super_admin') ||
@@ -290,107 +357,76 @@ const formatDateRange = (start, end) => {
             </div>
 
             <!-- Overarching Stats Bar -->
-            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div
                     class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm"
                 >
-                    <p
-                        class="text-xs font-medium text-slate-500 dark:text-slate-400"
-                    >
-                        Total Kelas
-                    </p>
-                    <p
-                        class="text-2xl font-bold text-slate-900 dark:text-white mt-1"
-                    >
-                        {{ stats.total_courses || 0 }}
-                    </p>
-                </div>
-
-                <div
-                    class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm"
-                >
-                    <p
-                        class="text-xs font-medium text-slate-500 dark:text-slate-400"
-                    >
-                        Kelas Aktif
-                    </p>
-                    <p
-                        class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1"
-                    >
-                        {{ stats.active_courses || 0 }}
-                    </p>
-                </div>
-
-                <div
-                    class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm"
-                >
-                    <p
-                        class="text-xs font-medium text-slate-500 dark:text-slate-400"
-                    >
-                        Absen Online Buka
-                    </p>
-                    <div class="flex items-center gap-2 mt-1">
+                    <div class="flex items-center justify-between">
                         <p
-                            class="text-2xl font-bold text-blue-600 dark:text-blue-400"
+                            class="text-xs font-medium text-slate-500 dark:text-slate-400"
                         >
-                            {{ stats.live_zoom_open || 0 }}
+                            Jumlah Peserta
                         </p>
-                        <span
-                            v-if="stats.live_zoom_open > 0"
-                            class="flex h-2.5 w-2.5 relative"
-                        >
-                            <span
-                                class="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"
-                            ></span>
-                            <span
-                                class="relative inline-flex rounded-full h-2.5 w-2.5 bg-blue-500"
-                            ></span>
-                        </span>
+                        <Users class="w-4 h-4 text-indigo-500" />
                     </div>
-                </div>
-
-                <div
-                    class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm"
-                >
-                    <p
-                        class="text-xs font-medium text-slate-500 dark:text-slate-400"
-                    >
-                        Total Peserta
-                    </p>
                     <p
                         class="text-2xl font-bold text-slate-900 dark:text-white mt-1"
                     >
                         {{ stats.total_participants || 0 }}
                     </p>
-                </div>
-
-                <div
-                    class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm"
-                >
-                    <p
-                        class="text-xs font-medium text-slate-500 dark:text-slate-400"
-                    >
-                        Pendaftaran Kelas
-                    </p>
-                    <p
-                        class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mt-1"
-                    >
-                        {{ stats.total_enrollments || 0 }}
+                    <p class="text-[11px] text-slate-400 mt-0.5">
+                        Dari {{ stats.total_courses || 0 }} kelas ({{
+                            stats.active_courses || 0
+                        }}
+                        tayang)
                     </p>
                 </div>
 
                 <div
                     class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm"
                 >
-                    <p
-                        class="text-xs font-medium text-slate-500 dark:text-slate-400"
-                    >
-                        Sertifikat Terbit
-                    </p>
+                    <div class="flex items-center justify-between">
+                        <p
+                            class="text-xs font-medium text-slate-500 dark:text-slate-400"
+                        >
+                            Sertifikat Terbit
+                        </p>
+                        <Award class="w-4 h-4 text-amber-500" />
+                    </div>
                     <p
                         class="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1"
                     >
                         {{ stats.total_certified || 0 }}
+                    </p>
+                    <p class="text-[11px] text-slate-400 mt-0.5">
+                        Peserta lulus & bersertifikat
+                    </p>
+                </div>
+
+                <div
+                    class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm"
+                >
+                    <div class="flex items-center justify-between">
+                        <p
+                            class="text-xs font-medium text-slate-500 dark:text-slate-400"
+                        >
+                            Belajar Mandiri
+                        </p>
+                        <BookOpen class="w-4 h-4 text-emerald-500" />
+                    </div>
+                    <div class="flex items-baseline gap-2 mt-1">
+                        <p
+                            class="text-2xl font-bold text-emerald-600 dark:text-emerald-400"
+                        >
+                            {{ stats.self_study_percentage ?? 0 }}%
+                        </p>
+                        <span class="text-xs text-slate-500 dark:text-slate-400">
+                            ({{ stats.self_study_count || 0 }} dari
+                            {{ stats.total_enrollments || 0 }})
+                        </span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-0.5">
+                        Sudah mengikuti belajar mandiri
                     </p>
                 </div>
             </div>
@@ -915,19 +951,37 @@ const formatDateRange = (start, end) => {
                         >
                             Foto Sampul Kelas (Cover Image)
                         </label>
-                        <!-- Existing Cover Preview if editing -->
+                        <!-- Existing / Selected Cover Preview -->
                         <div
-                            v-if="currentCourseCover && isEditing"
+                            v-if="coverPreviewUrl || (currentCourseCover && isEditing)"
                             class="mb-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center gap-3"
                         >
                             <img
-                                :src="'/storage/' + currentCourseCover"
+                                :src="
+                                    coverPreviewUrl
+                                        ? coverPreviewUrl
+                                        : '/storage/' + currentCourseCover
+                                "
                                 class="w-16 h-11 object-cover rounded-lg shadow-sm border border-slate-300 dark:border-slate-600 shrink-0"
-                                alt="Sampul saat ini"
+                                alt="Sampul kelas"
                             />
                             <div class="text-[11px] text-slate-500 dark:text-slate-400">
-                                <span class="font-semibold text-slate-700 dark:text-slate-200 block">Sampul Saat Ini Aktif</span>
-                                <span>Pilih file baru di bawah ini jika ingin mengganti sampul kelas.</span>
+                                <span
+                                    class="font-semibold text-slate-700 dark:text-slate-200 block"
+                                >
+                                    {{
+                                        coverPreviewUrl
+                                            ? "Pratinjau Sampul Baru"
+                                            : "Sampul Saat Ini Tetap Tersimpan"
+                                    }}
+                                </span>
+                                <span>
+                                    {{
+                                        coverPreviewUrl
+                                            ? "Sampul baru ini akan menggantikan sampul lama setelah disimpan."
+                                            : "Biarkan kosong jika tidak ingin mengganti gambar sampul yang sudah ada."
+                                    }}
+                                </span>
                             </div>
                         </div>
 

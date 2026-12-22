@@ -129,3 +129,96 @@ test('superadmin delete participant requires confirmation string and rejects inv
     $successResponse->assertSessionHas('success');
     expect(Participant::find($participant->id))->toBeNull();
 });
+
+test('updating course without new cover_image preserves existing cover_image', function () {
+    $admin = User::where('role', 'like', '%super_admin%')->first()
+        ?? User::factory()->create(['role' => 'super_admin']);
+
+    $course = Course::create([
+        'user_id' => $admin->id,
+        'title' => 'Kelas Test Sampul ' . time(),
+        'slug' => 'kelas-test-sampul-' . time(),
+        'status' => 'draft',
+        'cover_image' => 'lms/covers/existing-cover.jpg',
+    ]);
+
+    $response = $this->actingAs($admin)->post("/admin/lms/{$course->id}/update", [
+        'title' => 'Kelas Test Sampul Updated',
+        'status' => 'published',
+        'cover_image' => null,
+    ]);
+
+    $response->assertSessionHas('success');
+    $course->refresh();
+
+    expect($course->status)->toBe('published')
+        ->and($course->cover_image)->toBe('lms/covers/existing-cover.jpg');
+
+    $course->forceDelete();
+});
+
+test('sync participants cleans up orphan enrollments from deleted courses and orphan participants', function () {
+    $admin = User::where('role', 'like', '%super_admin%')->first()
+        ?? User::factory()->create(['role' => 'super_admin']);
+
+    $activeCourse = Course::create([
+        'user_id' => $admin->id,
+        'title' => 'Kelas Aktif Sync ' . time(),
+        'slug' => 'kelas-aktif-sync-' . time(),
+        'status' => 'published',
+    ]);
+
+    $deletedCourse = Course::create([
+        'user_id' => $admin->id,
+        'title' => 'Kelas Terhapus Sync ' . time(),
+        'slug' => 'kelas-terhapus-sync-' . time(),
+        'status' => 'draft',
+    ]);
+
+    $activeParticipant = Participant::create([
+        'name' => 'Peserta Kelas Aktif',
+        'email' => 'active_sync_' . time() . '@bpvppangkep.id',
+    ]);
+
+    $orphanFromDeletedCourse = Participant::create([
+        'name' => 'Peserta Kelas Terhapus',
+        'email' => 'orphan_deleted_' . time() . '@bpvppangkep.id',
+    ]);
+
+    $orphanWithoutEnrollment = Participant::create([
+        'name' => 'Peserta Tanpa Kelas',
+        'email' => 'orphan_none_' . time() . '@bpvppangkep.id',
+    ]);
+
+    $activeEnrollment = Enrollment::create([
+        'course_id' => $activeCourse->id,
+        'participant_id' => $activeParticipant->id,
+        'status' => 'in_progress',
+        'attendance_path' => 'self_study',
+        'progress_percentage' => 50,
+    ]);
+
+    $orphanEnrollment = Enrollment::create([
+        'course_id' => $deletedCourse->id,
+        'participant_id' => $orphanFromDeletedCourse->id,
+        'status' => 'enrolled',
+    ]);
+
+    // Soft-delete the course to simulate leftover trash in database
+    $deletedCourse->delete();
+
+    $response = $this->actingAs($admin)->post('/admin/lms/sync-participants');
+    $response->assertSessionHas('success');
+
+    expect(Enrollment::find($orphanEnrollment->id))->toBeNull()
+        ->and(Participant::find($orphanFromDeletedCourse->id))->toBeNull()
+        ->and(Participant::find($orphanWithoutEnrollment->id))->toBeNull()
+        ->and(Participant::find($activeParticipant->id))->not->toBeNull()
+        ->and(Enrollment::find($activeEnrollment->id))->not->toBeNull();
+
+    // Clean up test data
+    $activeEnrollment->delete();
+    $activeParticipant->delete();
+    $activeCourse->forceDelete();
+    $deletedCourse->forceDelete();
+});
